@@ -64,9 +64,9 @@ for (const plot of document.querySelectorAll<HTMLElement>('.plot')) {
     const value = document.createElement('b');
     value.textContent = point.el.dataset.v ?? '';
     tip.append(label, value);
-    if (point.el.dataset.d) {
+    for (const line of (point.el.dataset.d ?? '').split('\n').filter(Boolean)) {
       const change = document.createElement('small');
-      change.textContent = point.el.dataset.d;
+      change.textContent = line;
       tip.append(change);
     }
     tip.className = `tip ${point.el.parentElement?.classList[1] ?? ''}`;

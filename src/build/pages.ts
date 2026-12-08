@@ -35,7 +35,7 @@ const ridership = (data: SiteData, name: string, seriesFn: SeriesFn, startYear =
   return (
     `<h2>Ridership</h2>` +
     byMonth +
-    renderChart({ title, source, seriesFn, startYear }) +
+    renderChart({ title, source, seriesFn, startYear, showChanges: true }) +
     byYear +
     renderAnnualChart({ title, source, seriesFn, kind: 'total', base: 10000, startYear })
   );

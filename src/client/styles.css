@@ -69,7 +69,7 @@
 .c7 {
   --c: var(--series-8);
 }
-/* Annual bars are one series, so they use a neutral colour that is not any year's. */
+/* The annual line is one series, so it uses a neutral colour that is not any year's. */
 .cbar {
   --c: var(--bar);
 }
@@ -323,6 +323,10 @@ main:focus {
   .plot svg {
     font-size: 20px;
   }
+
+  .plot .change {
+    font-size: 17px;
+  }
 }
 
 .plot .grid {
@@ -350,19 +354,13 @@ main:focus {
   transform-origin: center;
 }
 
-.bars rect {
-  fill: var(--c);
+.series path.partial {
+  stroke-dasharray: 6 4;
 }
 
-.bars rect.partial {
-  fill-opacity: 0.55;
+.series circle.partial {
+  fill: var(--surface);
   stroke: var(--c);
-  stroke-width: 1.5;
-  stroke-dasharray: 4 3;
-}
-
-.bars rect.active {
-  fill-opacity: 0.8;
 }
 
 .plot .change {

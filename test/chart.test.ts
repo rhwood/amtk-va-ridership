@@ -12,6 +12,7 @@ import {
   getYears,
   monthList,
   monthSpan,
+  monthlyChanges,
   renderAnnualChart,
   renderChart,
 } from '../src/build/chart.ts';
@@ -205,31 +206,40 @@ describe('getAnnual', () => {
 
 describe('renderAnnualChart', () => {
   const source: Row[] = [
+    ...Array.from({ length: 12 }, (_e, i) => ({ Year: 2023, Month: i + 1, V: 900 })),
     ...Array.from({ length: 12 }, (_e, i) => ({ Year: 2024, Month: i + 1, V: 1000 })),
     ...Array.from({ length: 10 }, (_e, i) => ({ Year: 2025, Month: i + 1, V: 1100 })),
   ];
   const html = renderAnnualChart({ title: 'Test', source, seriesFn: (r) => r.V, kind: 'total' });
 
-  test('draws one bar per year, marking the partial year', () => {
+  test('draws a line through the full years and a dashed segment to the partial year', () => {
+    const paths = [...html.matchAll(/<path( class="partial")? d="([^"]+)"\/>/g)];
+    assert.equal(paths.length, 2);
+    assert.equal(paths[0][1], undefined);
+    assert.equal(paths[0][2].split('L').length, 2);
+    assert.equal(paths[1][1], ' class="partial"');
+  });
+
+  test('gives each year a point with its value and change for the tooltip', () => {
     assert.match(
       html,
-      /<rect x="[\d.]+" y="[\d.]+" width="[\d.]+" height="[\d.]+" data-l="2024" data-v="12,000" data-d=""/,
+      /<circle cx="[\d.]+" cy="[\d.]+" r="4" data-l="2024" data-v="12,000" data-d="\+11.1% vs 2023"\/>/,
     );
     assert.match(
       html,
-      /<rect class="partial" [^>]*data-l="2025 \(Jan–Oct\)" data-v="11,000" data-d="\+10.0% vs Jan–Oct 2024"/,
+      /<circle class="partial" [^>]*data-l="2025 \(Jan–Oct\)" data-v="11,000" data-d="\+10.0% vs Jan–Oct 2024"/,
     );
     assert.ok(html.includes('>+10.0%</text>'));
   });
 
-  test('starts the axis at zero', () => {
-    for (const tick of ['>0<', '>3,000<', '>12,000<']) {
+  test('fits the axis to the values with room for labels, rounded out to the base', () => {
+    for (const tick of ['>10,000<', '>11,500<', '>13,000<']) {
       assert.ok(html.includes(tick), tick);
     }
   });
 
   test('lists every year in the data table', () => {
-    assert.match(html, /<tr><th scope="row">2024<\/th><td>12,000<\/td><td><\/td><\/tr>/);
+    assert.match(html, /<tr><th scope="row">2023<\/th><td>10,800<\/td><td><\/td><\/tr>/);
     assert.match(html, /<tr><th scope="row">2025 \(Jan–Oct\)<\/th><td>11,000<\/td><td>\+10.0% vs Jan–Oct 2024<\/td>/);
   });
 
@@ -244,5 +254,40 @@ describe('renderAnnualChart', () => {
     });
     assert.match(otp, /data-l="2024" data-v="50.00%"/);
     assert.match(otp, /data-d="\+5.0 pts vs Jan–Oct 2024"/);
+  });
+
+  test('handles no data', () => {
+    assert.ok(renderAnnualChart({ title: 'None', source: [], seriesFn: (r) => r.V, kind: 'total' }).includes('>0<'));
+  });
+});
+
+describe('monthly change tooltips', () => {
+  const source: Row[] = [
+    { Year: 2024, Month: 1, V: 100 },
+    { Year: 2024, Month: 12, V: 200 },
+    { Year: 2025, Month: 1, V: 150 },
+    { Year: 2025, Month: 2, V: 300 },
+    { Year: 2025, Month: 3, V: 30 },
+  ];
+  const fn = (r: Row): number => r.V;
+
+  test('give the change from the same month last year and from the previous month', () => {
+    assert.deepEqual(monthlyChanges(source, fn, 2025, 1), ['+50.0% vs Jan 2024', '−25.0% vs Dec 2024']);
+    assert.deepEqual(monthlyChanges(source, fn, 2025, 2), ['+100.0% vs Jan 2025']);
+  });
+
+  test('leave out comparisons with missing or zero months', () => {
+    assert.deepEqual(monthlyChanges(source, fn, 2024, 1), []);
+    assert.deepEqual(
+      monthlyChanges([...source, { Year: 2025, Month: 4, V: 5 }], (r) => (r.Month === 3 ? 0 : r.V), 2025, 4),
+      [],
+    );
+    assert.deepEqual(monthlyChanges(source, fn, 2030, 1), []);
+  });
+
+  test('appear on ridership points only when asked for', () => {
+    const withChanges = renderChart({ title: 'T', source, seriesFn: fn, showChanges: true, startYear: 2025 });
+    assert.match(withChanges, /data-l="Jan 2025" data-v="150" data-d="\+50.0% vs Jan 2024&#10;−25.0% vs Dec 2024"/);
+    assert.doesNotMatch(renderChart({ title: 'T', source, seriesFn: fn }), /data-d=/);
   });
 });

@@ -71,6 +71,8 @@ export interface ChartOptions {
   base?: number;
   isPercentage?: boolean;
   startYear?: number;
+  /** Add the change from the same month last year and from the previous month to tooltips. */
+  showChanges?: boolean;
 }
 
 // Chart geometry, in SVG viewBox units.
@@ -84,6 +86,39 @@ const PLOT_H = HEIGHT - MARGIN.top - MARGIN.bottom;
 
 const round = (n: number): number => Math.round(n * 10) / 10;
 
+const percentChange = (value: number, previous: number | undefined): number | undefined =>
+  previous === undefined || previous === 0 ? undefined : ((value - previous) / previous) * 100;
+
+/**
+ * Tooltip lines for one month: the percent change from the same month a year earlier and from
+ * the month before (December of the previous year for January). A comparison is left out when
+ * the earlier month has no data or is 0.
+ */
+export function monthlyChanges(source: Row[], seriesFn: SeriesFn, year: number, month: number): string[] {
+  const valueAt = (y: number, m: number): number | undefined => {
+    const row = source.find((r) => r.Year === y && r.Month === m);
+    return row ? seriesFn(row) : undefined;
+  };
+  const value = valueAt(year, month);
+  if (value === undefined) {
+    return [];
+  }
+  const [prevYear, prevMonth] = month === 1 ? [year - 1, 12] : [year, month - 1];
+  const lines: string[] = [];
+  const yoy = percentChange(value, valueAt(year - 1, month));
+  if (yoy !== undefined) {
+    lines.push(`${formatChange(yoy, 'total')} vs ${months[month - 1]} ${year - 1}`);
+  }
+  const mom = percentChange(value, valueAt(prevYear, prevMonth));
+  if (mom !== undefined) {
+    lines.push(`${formatChange(mom, 'total')} vs ${months[prevMonth - 1]} ${prevYear}`);
+  }
+  return lines;
+}
+
+/** Joins tooltip lines for a data attribute; main.ts splits them on newlines. */
+const tooltipLines = (lines: string[]): string => lines.join('&#10;');
+
 /** Render one multi-year monthly line chart, with legend and data table, as static HTML. */
 export function renderChart({
   title,
@@ -92,6 +127,7 @@ export function renderChart({
   base = 1000,
   isPercentage = false,
   startYear = 2019,
+  showChanges = false,
 }: ChartOptions): string {
   const years = getYears(source, startYear).slice(-MONTHLY_YEARS);
   const ticks = getRange(
@@ -140,7 +176,9 @@ export function renderChart({
         .map(
           (p) =>
             `<circle cx="${xPos(p.x)}" cy="${yPos(p.y)}" r="4" ` +
-            `data-l="${months[p.x - 1]} ${year}" data-v="${formatValue(p.y, isPercentage)}"/>`,
+            `data-l="${months[p.x - 1]} ${year}" data-v="${formatValue(p.y, isPercentage)}"` +
+            (showChanges ? ` data-d="${tooltipLines(monthlyChanges(source, seriesFn, year, p.x))}"` : '') +
+            `/>`,
         )
         .join('');
       return `<g class="series c${slot}"><path d="${d}"/>${dots}</g>`;
@@ -273,7 +311,10 @@ export interface AnnualChartOptions {
   startYear?: number;
 }
 
-/** Render a bar chart of yearly totals or averages, labelled with the change from the year before. */
+/**
+ * Render a line chart of yearly totals or averages, each point labelled with the change from the
+ * year before. A year still in progress gets a hollow point and a dashed segment.
+ */
 export function renderAnnualChart({
   title,
   source,
@@ -288,11 +329,17 @@ export function renderAnnualChart({
     kind === 'total' ? Math.round(v).toLocaleString('en-US') : formatValue(v, isPercentage);
   const plotW = WIDTH - ANNUAL_MARGIN.left - ANNUAL_MARGIN.right;
   const plotH = HEIGHT - ANNUAL_MARGIN.top - ANNUAL_MARGIN.bottom;
-  const top = Math.ceil(Math.max(0, ...items.map((item) => item.value)) / base) * base || base;
-  const ticks = Array.from({ length: 5 }, (_e, i) => (top / 4) * i);
-  const yPos = (value: number): number => round(ANNUAL_MARGIN.top + (1 - value / top) * plotH);
+  const values = items.map((item) => item.value);
+  // Leave room above and below the line for the change labels.
+  const min = values.length > 0 ? Math.min(...values) : 0;
+  const max = values.length > 0 ? Math.max(...values) : 0;
+  const pad = (max - min) * 0.15;
+  const lo = Math.max(0, Math.floor((min - pad) / base) * base);
+  const hi = Math.ceil((max + pad) / base) * base || base;
+  const ticks = Array.from({ length: 5 }, (_e, i) => lo + ((hi - lo) / 4) * i);
+  const span = hi - lo || 1;
+  const yPos = (value: number): number => round(ANNUAL_MARGIN.top + (1 - (value - lo) / span) * plotH);
   const band = plotW / Math.max(items.length, 1);
-  const barW = round(Math.min(band * 0.6, 56));
   const xPos = (i: number): number => round(ANNUAL_MARGIN.left + band * (i + 0.5));
   const baseline = HEIGHT - ANNUAL_MARGIN.bottom;
   const compareText = (item: AnnualPoint): string =>
@@ -311,24 +358,48 @@ export function renderAnnualChart({
     })
     .join('');
 
-  const bars = items
+  const segment = (from: number, to: number): string =>
+    items
+      .slice(from, to)
+      .map((item, i) => `${i === 0 ? 'M' : 'L'}${xPos(from + i)} ${yPos(item.value)}`)
+      .join('');
+  const lastFull = items.length > 0 && items[items.length - 1].partial ? items.length - 1 : items.length;
+  const line =
+    `<path d="${segment(0, lastFull)}"/>` +
+    (lastFull < items.length && lastFull > 0
+      ? `<path class="partial" d="${segment(lastFull - 1, items.length)}"/>`
+      : '');
+
+  const points = items
     .map((item, i) => {
       const x = xPos(i);
       const y = yPos(item.value);
       const label = item.partial ? `${item.year} (${monthSpan(item.months)})` : `${item.year}`;
+      return (
+        `<circle${item.partial ? ' class="partial"' : ''} cx="${x}" cy="${y}" r="4" data-l="${label}" ` +
+        `data-v="${formatAnnual(item.value)}" data-d="${compareText(item)}"/>`
+      );
+    })
+    .join('');
+
+  const labels = items
+    .map((item, i) => {
+      const x = xPos(i);
+      // Rises are labelled above the point and falls below it, away from the incoming line,
+      // unless that would run into the x-axis or off the top.
+      const y = yPos(item.value);
+      const below = item.change !== undefined && item.change < 0 ? y + 24 < baseline - 4 : y - 12 < ANNUAL_MARGIN.top;
       const change =
         item.change === undefined
           ? ''
-          : `<text class="change" x="${x}" y="${y - 8}" text-anchor="middle">${formatChange(item.change, kind)}</text>`;
-      const xLabel =
+          : `<text class="change" x="${x}" y="${below ? y + 24 : y - 12}" text-anchor="middle">` +
+            `${formatChange(item.change, kind)}</text>`;
+      return (
+        change +
         `<text class="tick" x="${x}" y="${baseline + 24}" text-anchor="middle">${item.year}</text>` +
         (item.partial
           ? `<text class="tick" x="${x}" y="${baseline + 46}" text-anchor="middle">${monthSpan(item.months)}</text>`
-          : '');
-      return (
-        `<rect${item.partial ? ' class="partial"' : ''} x="${round(x - barW / 2)}" y="${y}" width="${barW}" ` +
-        `height="${round(baseline - y)}" data-l="${label}" data-v="${formatAnnual(item.value)}" ` +
-        `data-d="${compareText(item)}"/>${change}${xLabel}`
+          : '')
       );
     })
     .join('');
@@ -349,7 +420,7 @@ export function renderAnnualChart({
     `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="${label} by year, ` +
     `${items.map((item) => item.year).join(', ')}. The data table below lists every value.">` +
     `${grid}<line class="axis" x1="${ANNUAL_MARGIN.left}" x2="${WIDTH - ANNUAL_MARGIN.right}" ` +
-    `y1="${baseline}" y2="${baseline}"/><g class="bars cbar">${bars}</g></svg>` +
+    `y1="${baseline}" y2="${baseline}"/>${labels}<g class="series cbar">${line}${points}</g></svg>` +
     `<div class="tip" hidden></div>` +
     `</div>` +
     `<details class="data"><summary>Data table</summary>` +
