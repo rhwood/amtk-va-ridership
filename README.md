@@ -7,100 +7,51 @@ Amtrak Virginia Ridership Visualizer is an open source visualizer for ridership 
 [![codecov](https://codecov.io/gh/rhwood/amtk-va-ridership/graph/badge.svg?token=nvlk4tlg8M)](https://codecov.io/gh/rhwood/amtk-va-ridership)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/rhwood/amtk-va-ridership/badge)](https://securityscorecards.dev/viewer/?uri=github.com/rhwood/amtk-va-ridership)
 
-## Quick-start
+## Updating the data
 
-```bash
-git clone https://github.com/rhwood/amtk-va-ridership
-cd amtk-va-ridership
-npm install && npm run start:dev
-```
+1. Add the new month's figures from the VPRA reports to
+   [`src/monthly-ridership.csv`](src/monthly-ridership.csv) and [`src/monthly-otp.csv`](src/monthly-otp.csv).
+2. Open a pull request with just the CSV changes. CI builds the site and runs the tests.
+3. Merge it. The [Deploy Site](.github/workflows/deploy.yaml) workflow rebuilds and publishes the site.
+
+No code changes are needed: charts pick up new months and new years automatically.
+Each page shows a monthly chart of the latest seven years (a year has the same colour on every
+page) and an annual chart of every year with its change from the year before; a year that is
+still in progress is compared with the same months of the previous year.
+
+## How the site is built
+
+The site is plain static HTML. `src/build/build.ts` runs in Node at build time, reads the CSVs,
+and writes one HTML page per route into `dist/` with each chart drawn as inline SVG. The browser
+only downloads that HTML, a small stylesheet, and about 1 KB of JavaScript for the menu button
+and the chart tooltips. There are no runtime dependencies.
+
+| Path | Purpose |
+| --- | --- |
+| `src/monthly-*.csv` | The data |
+| `src/build/pages.ts` | Navigation, page titles, and page text |
+| `src/build/chart.ts` | Chart rendering (SVG, legend, data table) |
+| `src/build/layout.ts` | Page shell: header, sidebar, `<head>` |
+| `src/build/build.ts` | Writes `dist/` |
+| `src/build/serve.ts` | Local preview server |
+| `src/client/` | Browser script and stylesheet |
+| `test/` | Tests (Node's built-in test runner) |
+
+Requires Node 22.18 or later, which runs the TypeScript sources directly.
+
 ## Development scripts
-```sh
-# Install development/build dependencies
-npm install
-
-# Start the development server
-npm run start:dev
-
-# Run a production build (outputs to "dist" dir)
-npm run build
-
-# Run a production build for GitHub Pages
-npm run build:gh
-
-# Run the test suite
-npm run test
-
-# Run the test suite with coverage
-npm run test:coverage
-
-# Run the linter
-npm run lint
-
-# Run the code formatter
-npm run format
-
-# Launch a tool to inspect the bundle size
-npm run bundle-profile:analyze
-
-# Start the express server (run a production build first)
-npm run start
-```
-
-## Configurations
-* [TypeScript Config](./tsconfig.json)
-* [Webpack Config](./webpack.common.js)
-* [Jest Config](./jest.config.js)
-* [Editor Config](./.editorconfig)
-
-## Raster image support
-
-To use an image asset that's shipped with PatternFly core, you'll prefix the paths with "@assets". `@assets` is an alias for the PatternFly assets directory in node_modules.
-
-For example:
-```js
-import imgSrc from '@assets/images/g_sizing.png';
-<img src={imgSrc} alt="Some image" />
-```
-
-You can use a similar technique to import assets from your local app, just prefix the paths with "@app". `@app` is an alias for the main src/app directory.
-
-```js
-import loader from '@app/assets/images/loader.gif';
-<img src={loader} alt="Content loading" />
-```
-
-## Vector image support
-Inlining SVG in the app's markup is also possible.
-
-```js
-import logo from '@app/assets/images/logo.svg';
-<span dangerouslySetInnerHTML={{__html: logo}} />
-```
-
-You can also use SVG when applying background images with CSS. To do this, your SVG's must live under a `bgimages` directory (this directory name is configurable in [webpack.common.js](./webpack.common.js#L5)). This is necessary because you may need to use SVG's in several other context (inline images, fonts, icons, etc.) and so we need to be able to differentiate between these usages so the appropriate loader is invoked.
-```css
-body {
-  background: url(./assets/bgimages/img_avatar.svg);
-}
-```
-
-## Adding custom CSS
-When importing CSS from a third-party package for the first time, you may encounter the error `Module parse failed: Unexpected token... You may need an appropriate loader to handle this file typ...`. You need to register the path to the stylesheet directory in [stylePaths.js](./stylePaths.js). We specify these explicitly for performance reasons to avoid webpack needing to crawl through the entire node_modules directory when parsing CSS modules.
-
-## Code quality tools
-* For accessibility compliance, we use [react-axe](https://github.com/dequelabs/react-axe)
-* To keep our bundle size in check, we use [webpack-bundle-analyzer](https://github.com/webpack-contrib/webpack-bundle-analyzer)
-* To keep our code formatting in check, we use [prettier](https://github.com/prettier/prettier)
-* To keep our code logic and test coverage in check, we use [jest](https://github.com/facebook/jest)
-* To ensure code styles remain consistent, we use [eslint](https://eslint.org/)
-
-## Multi environment configuration
-This project uses [dotenv-webpack](https://www.npmjs.com/package/dotenv-webpack) for exposing environment variables to your code. Either export them at the system level like `export MY_ENV_VAR=http://dev.myendpoint.com && npm run start:dev` or simply drop a `.env` file in the root that contains your key-value pairs like below:
 
 ```sh
-ENV_1=http://1.myendpoint.com
-ENV_2=http://2.myendpoint.com
+npm install          # install build/test tools
+npm run start:dev    # build and serve at http://localhost:8080/, restarting on changes in src/
+npm run build        # production build into dist/
+npm run build:gh     # build for GitHub Pages (served from /amtk-va-ridership/)
+npm start            # serve an existing dist/
+npm test             # run the tests with coverage (coverage/lcov.info)
+npm run lint         # eslint
+npm run format       # prettier
+npm run ci-checks    # type-check, lint and test
 ```
 
-With that in place, you can use the values in your code like `console.log(process.env.ENV_1);`
+Set `BASE_PATH` (and `PORT` for the server) to preview a build under another path, for example
+`BASE_PATH=/amtk-va-ridership/ npm run start:dev`.
