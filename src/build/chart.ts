@@ -91,7 +91,7 @@ export interface ChartOptions {
 // Chart geometry, in SVG viewBox units.
 const WIDTH = 640;
 const HEIGHT = 300;
-const MARGIN = { top: 16, right: 16, bottom: 36, left: 72 };
+const MARGIN = { top: 16, right: 48, bottom: 36, left: 72 }; // right: room for the latest year's label
 const ANNUAL_MARGIN = { top: 16, right: 16, bottom: 56, left: 72 };
 const INSET = 12; // keeps the first and last month's points off the plot edges
 const PLOT_W = WIDTH - MARGIN.left - MARGIN.right;
@@ -203,12 +203,24 @@ export function renderChart({
     })
     .join('');
 
+  // Name the latest year at the end of its line, so it can be found without relying on colour.
+  const latest = series[series.length - 1];
+  const lastPoint = latest?.points[latest.points.length - 1];
+  const endLabel = lastPoint
+    ? `<text class="end-label" x="${xPos(lastPoint.x) + 9}" y="${yPos(lastPoint.y)}" dominant-baseline="middle">` +
+      `${latest.year}</text>`
+    : '';
+
   const rows = months
     .map((m, i) => {
       const cells = series
         .map(({ points }) => {
           const point = points.find((p) => p.x === i + 1);
-          return `<td>${point ? formatValue(point.y, isPercentage) : ''}</td>`;
+          if (!point) {
+            return '<td></td>';
+          }
+          const changes = showChanges ? monthlyChanges(source, seriesFn, point.name, point.x) : [];
+          return `<td>${formatValue(point.y, isPercentage)}${changes.map((c) => `<small>${c}</small>`).join('')}</td>`;
         })
         .join('');
       return `<tr><th scope="row">${m}</th>${cells}</tr>`;
@@ -223,10 +235,10 @@ export function renderChart({
     `<div class="plot">` +
     `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="${label} by month, ` +
     `${years.join(', ')}. The data table below lists every value.">` +
-    `${grid}${xAxis}${lines}</svg>` +
+    `${grid}${xAxis}${lines}${endLabel}</svg>` +
     `<div class="tip" hidden></div>` +
     `</div>` +
-    `<details class="data"><summary>Data table</summary>` +
+    `<details class="data"><summary>Data table<span class="visually-hidden">: ${label} by month</span></summary>` +
     `<div class="table-wrap"><table><caption>${label}</caption>` +
     `<thead><tr><th scope="col">Month</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>` +
     `</details>` +
@@ -422,7 +434,7 @@ export function renderAnnualChart({
     `y1="${baseline}" y2="${baseline}"/>${labels}<g class="series cbar">${line}${points}</g></svg>` +
     `<div class="tip" hidden></div>` +
     `</div>` +
-    `<details class="data"><summary>Data table</summary>` +
+    `<details class="data"><summary>Data table<span class="visually-hidden">: ${label} by year</span></summary>` +
     `<div class="table-wrap"><table><caption>${label}</caption>` +
     `<thead><tr><th scope="col">Year</th><th scope="col">${what}</th>` +
     `<th scope="col">Change from previous year</th></tr></thead><tbody>${rows}</tbody></table></div>` +

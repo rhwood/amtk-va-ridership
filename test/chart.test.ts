@@ -331,9 +331,33 @@ describe('monthly change tooltips', () => {
     assert.deepEqual(monthlyChanges(source, fn, 2030, 1), []);
   });
 
+  test('are also listed in the data table for keyboard and screen reader users', () => {
+    const html = renderChart({ title: 'T', source, seriesFn: fn, showChanges: true, startYear: 2025 });
+    assert.match(html, /<td>150<small>\+50.0% vs Jan 2024<\/small><small>−25.0% vs Dec 2024<\/small><\/td>/);
+  });
+
   test('appear on ridership points only when asked for', () => {
     const withChanges = renderChart({ title: 'T', source, seriesFn: fn, showChanges: true, startYear: 2025 });
     assert.match(withChanges, /data-l="Jan 2025" data-v="150" data-d="\+50.0% vs Jan 2024&#10;−25.0% vs Dec 2024"/);
     assert.doesNotMatch(renderChart({ title: 'T', source, seriesFn: fn }), /data-d=/);
+  });
+});
+
+describe('chart accessibility', () => {
+  const rows: Row[] = [
+    { Year: 2025, Month: 11, V: 5 },
+    { Year: 2026, Month: 9, V: 7 },
+  ];
+  const monthly = renderChart({ title: 'Norfolk ridership', source: rows, seriesFn: (r) => r.V, startYear: 2025 });
+  const annual = renderAnnualChart({ title: 'Norfolk ridership', source: rows, seriesFn: (r) => r.V, kind: 'total' });
+
+  test('names each data table after its chart', () => {
+    assert.ok(monthly.includes('<summary>Data table<span class="visually-hidden">: Norfolk ridership by month</span>'));
+    assert.ok(annual.includes('<summary>Data table<span class="visually-hidden">: Norfolk ridership by year</span>'));
+  });
+
+  test('labels the latest year at the end of its line', () => {
+    assert.match(monthly, /<text class="end-label" [^>]*>2026<\/text>/);
+    assert.equal(monthly.split('class="end-label"').length, 2);
   });
 });

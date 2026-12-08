@@ -6,9 +6,21 @@ const html = document.documentElement;
 const toggle = document.getElementById('nav-toggle');
 const sidebar = document.getElementById('sidebar');
 
+const main = document.getElementById('main');
+const isOpen = (): boolean => html.dataset.sidebar !== 'closed';
+
+// On narrow screens the open sidebar covers the page, so the page behind it is made inert:
+// keyboard focus and screen readers stay in the menu until it is closed.
+function syncSidebar(): void {
+  toggle?.setAttribute('aria-expanded', String(isOpen()));
+  if (main) {
+    main.inert = narrow.matches && isOpen();
+  }
+}
+
 function setSidebar(state: 'open' | 'closed'): void {
   html.dataset.sidebar = state;
-  toggle?.setAttribute('aria-expanded', String(state === 'open'));
+  syncSidebar();
   try {
     sessionStorage.setItem('sidebar', state);
   } catch {
@@ -16,9 +28,15 @@ function setSidebar(state: 'open' | 'closed'): void {
   }
 }
 
-toggle?.setAttribute('aria-expanded', String(html.dataset.sidebar !== 'closed'));
-toggle?.addEventListener('click', () => setSidebar(html.dataset.sidebar === 'closed' ? 'open' : 'closed'));
-// On narrow screens the sidebar covers the page, so close it once a page is picked.
+syncSidebar();
+narrow.addEventListener('change', syncSidebar);
+toggle?.addEventListener('click', () => {
+  setSidebar(isOpen() ? 'closed' : 'open');
+  if (narrow.matches && isOpen()) {
+    sidebar?.querySelector('a')?.focus();
+  }
+});
+// On narrow screens close the menu once a page is picked, or with Escape.
 sidebar?.addEventListener('click', (event) => {
   if (narrow.matches && (event.target as Element).closest('a')) {
     setSidebar('closed');
@@ -26,6 +44,7 @@ sidebar?.addEventListener('click', (event) => {
 });
 
 // Chart tooltips: show the value of the point nearest the pointer.
+const hiders: (() => void)[] = [];
 for (const plot of document.querySelectorAll<HTMLElement>('.plot')) {
   const svg = plot.querySelector('svg');
   const tip = plot.querySelector<HTMLElement>('.tip');
@@ -76,4 +95,19 @@ for (const plot of document.querySelectorAll<HTMLElement>('.plot')) {
     tip.hidden = false;
   });
   svg.addEventListener('pointerleave', hide);
+  hiders.push(hide);
 }
+
+// Escape dismisses an open tooltip; otherwise it closes the menu where it covers the page.
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') {
+    return;
+  }
+  const openTip = document.querySelector('.tip:not([hidden])');
+  if (openTip) {
+    hiders.forEach((hide) => hide());
+  } else if (narrow.matches && isOpen()) {
+    setSidebar('closed');
+    toggle?.focus();
+  }
+});

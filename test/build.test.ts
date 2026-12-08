@@ -121,6 +121,15 @@ describe('build', () => {
     assert.match(richmond, /data-l="Feb 2026" data-v="0"/);
   });
 
+  test('gives every data table toggle a distinct accessible name', async () => {
+    for (const file of Object.keys(titles)) {
+      const names = [
+        ...(await read(file)).matchAll(/<summary>Data table<span class="visually-hidden">([^<]+)<\/span>/g),
+      ].map((m) => m[1]);
+      assert.equal(new Set(names).size, names.length, file);
+    }
+  });
+
   test('gives each year the same colour in every monthly chart (issue #181)', async () => {
     const colours = new Map<string, string>();
     for (const file of Object.keys(titles)) {
