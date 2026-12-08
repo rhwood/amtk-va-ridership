@@ -3,12 +3,15 @@ export interface XY {
   y: number;
 }
 
-/** Index of the point closest to (x, y), or -1 when there are no points. */
-export function nearest(points: readonly XY[], x: number, y: number): number {
+/**
+ * Index of the point closest to (x, y), or -1 when there are no points. With `xOnly`, only the
+ * horizontal distance counts (for bar charts, where any height over a bar should select it).
+ */
+export function nearest(points: readonly XY[], x: number, y: number, xOnly = false): number {
   let best = -1;
   let bestDistance = Infinity;
   points.forEach((p, i) => {
-    const distance = (p.x - x) ** 2 + (p.y - y) ** 2;
+    const distance = (p.x - x) ** 2 + (xOnly ? 0 : (p.y - y) ** 2);
     if (distance < bestDistance) {
       best = i;
       bestDistance = distance;

@@ -15,6 +15,11 @@ export const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', '
 export const FIRST_COLOR_YEAR = 2019;
 /** Number of colour slots defined in styles.css (`.c0` … `.c7`). */
 export const COLOR_SLOTS = 8;
+/**
+ * Most years a monthly chart shows (the latest ones). Kept below COLOR_SLOTS so the years in
+ * one chart never share a colour while every year keeps one colour on every page (issue #181).
+ */
+export const MONTHLY_YEARS = 7;
 
 /** Distinct years in the source, in source order, from `startYear` on. */
 export const getYears = (source: Row[], startYear: number): number[] =>
@@ -28,10 +33,7 @@ export const getYears = (source: Row[], startYear: number): number[] =>
 export const getMonthlyData = (source: Row[], year: number, yFn: SeriesFn): Point[] =>
   source.filter((row) => row.Year === year).map((row) => ({ name: row.Year, x: row.Month, y: yFn(row) }));
 
-/**
- * Five evenly spaced y-axis ticks spanning every row of the source (not only the years shown),
- * rounded out to a multiple of `base`.
- */
+/** Five evenly spaced y-axis ticks spanning every row of the source, rounded out to a multiple of `base`. */
 export const getRange = (source: Row[], nFn: SeriesFn, base: number = 1000): number[] => {
   let max = 0;
   let min = Number.MAX_SAFE_INTEGER;
@@ -75,6 +77,7 @@ export interface ChartOptions {
 const WIDTH = 640;
 const HEIGHT = 300;
 const MARGIN = { top: 16, right: 16, bottom: 36, left: 72 };
+const ANNUAL_MARGIN = { top: 28, right: 16, bottom: 56, left: 72 };
 const INSET = 12; // keeps the first and last month's points off the plot edges
 const PLOT_W = WIDTH - MARGIN.left - MARGIN.right;
 const PLOT_H = HEIGHT - MARGIN.top - MARGIN.bottom;
@@ -90,8 +93,12 @@ export function renderChart({
   isPercentage = false,
   startYear = 2019,
 }: ChartOptions): string {
-  const years = getYears(source, startYear);
-  const ticks = getRange(source, seriesFn, base);
+  const years = getYears(source, startYear).slice(-MONTHLY_YEARS);
+  const ticks = getRange(
+    source.filter((row) => years.includes(row.Year)),
+    seriesFn,
+    base,
+  );
   const lo = ticks[0];
   const hi = ticks[ticks.length - 1];
   const span = hi - lo || 1;
@@ -166,6 +173,189 @@ export function renderChart({
     `<details class="data"><summary>Data table</summary>` +
     `<div class="table-wrap"><table><caption>${label}</caption>` +
     `<thead><tr><th scope="col">Month</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>` +
+    `</details>` +
+    `</figure>`
+  );
+}
+
+/** How a year's monthly values combine: summed (ridership) or averaged (on time performance). */
+export type AnnualKind = 'total' | 'average';
+
+export interface AnnualPoint {
+  year: number;
+  value: number;
+  /** Months with data in this year. */
+  months: number[];
+  /** True when the year has fewer than 12 months of data. */
+  partial: boolean;
+  /**
+   * Months compared with the previous year: the months with data, or for averages only the
+   * months with service (non-zero values).
+   */
+  compared: number[];
+  /**
+   * Change from the same months of the previous year: percent for totals, percentage points for
+   * averages. Undefined for the first year or when the previous year has nothing to compare.
+   */
+  change?: number;
+}
+
+const combine = (values: number[], kind: AnnualKind): number | undefined => {
+  if (values.length === 0) {
+    return undefined;
+  }
+  const sum = values.reduce((a, b) => a + b, 0);
+  return kind === 'total' ? sum : sum / values.length;
+};
+
+/**
+ * One value per year from `startYear` on. For averages, months with a value of 0 (no service)
+ * are left out, and a year with no other months is left out entirely.
+ */
+export function getAnnual(source: Row[], startYear: number, seriesFn: SeriesFn, kind: AnnualKind): AnnualPoint[] {
+  const valuesIn = (year: number, monthSet?: number[]): number[] =>
+    source
+      .filter((row) => row.Year === year && (!monthSet || monthSet.includes(row.Month)))
+      .map(seriesFn)
+      .filter((v) => kind === 'total' || v !== 0);
+  const result: AnnualPoint[] = [];
+  for (const year of getYears(source, startYear)) {
+    const value = combine(valuesIn(year), kind);
+    if (value === undefined) {
+      continue;
+    }
+    const yearRows = source.filter((row) => row.Year === year);
+    const yearMonths = yearRows.map((row) => row.Month);
+    const compared = yearRows.filter((row) => kind === 'total' || seriesFn(row) !== 0).map((row) => row.Month);
+    const previous = combine(valuesIn(year - 1, compared), kind);
+    let change: number | undefined;
+    if (previous !== undefined && year - 1 >= startYear) {
+      if (kind === 'average') {
+        change = value - previous;
+      } else if (previous !== 0) {
+        change = ((value - previous) / previous) * 100;
+      }
+    }
+    result.push({ year, value, months: yearMonths, partial: yearMonths.length < 12, compared, change });
+  }
+  return result;
+}
+
+/** Month span of a partial year, e.g. "Jan–Oct". */
+export const monthSpan = (monthList: number[]): string => {
+  const first = months[Math.min(...monthList) - 1];
+  const last = months[Math.max(...monthList) - 1];
+  return first === last ? first : `${first}–${last}`;
+};
+
+/** Months named for a comparison: a span when consecutive ("Jan–Oct"), otherwise listed ("Jan, Mar"). */
+export const monthList = (monthNumbers: number[]): string => {
+  const sorted = [...monthNumbers].sort((a, b) => a - b);
+  const consecutive = sorted.every((m, i) => i === 0 || m === sorted[i - 1] + 1);
+  return consecutive ? monthSpan(sorted) : sorted.map((m) => months[m - 1]).join(', ');
+};
+
+/** "+12.4%" / "−3.1%" for totals, "+2.3 pts" for averages; uses a true minus sign. */
+export const formatChange = (change: number, kind: AnnualKind): string => {
+  const fixed = Math.abs(change).toLocaleString('en-US', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+  const sign = fixed === '0.0' ? '±' : change > 0 ? '+' : '−';
+  return `${sign}${fixed}${kind === 'total' ? '%' : ' pts'}`;
+};
+
+export interface AnnualChartOptions {
+  title: string;
+  source: Row[];
+  seriesFn: SeriesFn;
+  kind: AnnualKind;
+  /** Rounding base for the y-axis maximum. */
+  base?: number;
+  isPercentage?: boolean;
+  startYear?: number;
+}
+
+/** Render a bar chart of yearly totals or averages, labelled with the change from the year before. */
+export function renderAnnualChart({
+  title,
+  source,
+  seriesFn,
+  kind,
+  base = 1000,
+  isPercentage = false,
+  startYear = 2019,
+}: AnnualChartOptions): string {
+  const items = getAnnual(source, startYear, seriesFn, kind);
+  const formatAnnual = (v: number): string =>
+    kind === 'total' ? Math.round(v).toLocaleString('en-US') : formatValue(v, isPercentage);
+  const plotW = WIDTH - ANNUAL_MARGIN.left - ANNUAL_MARGIN.right;
+  const plotH = HEIGHT - ANNUAL_MARGIN.top - ANNUAL_MARGIN.bottom;
+  const top = Math.ceil(Math.max(0, ...items.map((item) => item.value)) / base) * base || base;
+  const ticks = Array.from({ length: 5 }, (_e, i) => (top / 4) * i);
+  const yPos = (value: number): number => round(ANNUAL_MARGIN.top + (1 - value / top) * plotH);
+  const band = plotW / Math.max(items.length, 1);
+  const barW = round(Math.min(band * 0.6, 56));
+  const xPos = (i: number): number => round(ANNUAL_MARGIN.left + band * (i + 0.5));
+  const baseline = HEIGHT - ANNUAL_MARGIN.bottom;
+  const compareText = (item: AnnualPoint): string =>
+    item.change === undefined
+      ? ''
+      : `${formatChange(item.change, kind)} vs ${item.compared.length < 12 ? `${monthList(item.compared)} ` : ''}${item.year - 1}`;
+
+  const grid = ticks
+    .map((t) => {
+      const y = yPos(t);
+      return (
+        `<line class="grid" x1="${ANNUAL_MARGIN.left}" x2="${WIDTH - ANNUAL_MARGIN.right}" y1="${y}" y2="${y}"/>` +
+        `<text class="tick" x="${ANNUAL_MARGIN.left - 8}" y="${y}" text-anchor="end" dominant-baseline="middle">` +
+        `${formatTick(t, isPercentage)}</text>`
+      );
+    })
+    .join('');
+
+  const bars = items
+    .map((item, i) => {
+      const x = xPos(i);
+      const y = yPos(item.value);
+      const label = item.partial ? `${item.year} (${monthSpan(item.months)})` : `${item.year}`;
+      const change =
+        item.change === undefined
+          ? ''
+          : `<text class="change" x="${x}" y="${y - 8}" text-anchor="middle">${formatChange(item.change, kind)}</text>`;
+      const xLabel =
+        `<text class="tick" x="${x}" y="${baseline + 24}" text-anchor="middle">${item.year}</text>` +
+        (item.partial
+          ? `<text class="tick" x="${x}" y="${baseline + 46}" text-anchor="middle">${monthSpan(item.months)}</text>`
+          : '');
+      return (
+        `<rect${item.partial ? ' class="partial"' : ''} x="${round(x - barW / 2)}" y="${y}" width="${barW}" ` +
+        `height="${round(baseline - y)}" data-l="${label}" data-v="${formatAnnual(item.value)}" ` +
+        `data-d="${compareText(item)}"/>${change}${xLabel}`
+      );
+    })
+    .join('');
+
+  const rows = items
+    .map(
+      (item) =>
+        `<tr><th scope="row">${item.year}${item.partial ? ` (${monthSpan(item.months)})` : ''}</th>` +
+        `<td>${formatAnnual(item.value)}</td><td>${compareText(item)}</td></tr>`,
+    )
+    .join('');
+  const label = escapeHtml(title);
+  const what = kind === 'total' ? 'Total' : 'Average';
+
+  return (
+    `<figure class="chart">` +
+    `<div class="plot" data-nearest="x">` +
+    `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="${label} by year, ` +
+    `${items.map((item) => item.year).join(', ')}. The data table below lists every value.">` +
+    `${grid}<line class="axis" x1="${ANNUAL_MARGIN.left}" x2="${WIDTH - ANNUAL_MARGIN.right}" ` +
+    `y1="${baseline}" y2="${baseline}"/><g class="bars cbar">${bars}</g></svg>` +
+    `<div class="tip" hidden></div>` +
+    `</div>` +
+    `<details class="data"><summary>Data table</summary>` +
+    `<div class="table-wrap"><table><caption>${label}</caption>` +
+    `<thead><tr><th scope="col">Year</th><th scope="col">${what}</th>` +
+    `<th scope="col">Change from previous year</th></tr></thead><tbody>${rows}</tbody></table></div>` +
     `</details>` +
     `</figure>`
   );

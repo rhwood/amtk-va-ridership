@@ -15,6 +15,9 @@ Amtrak Virginia Ridership Visualizer is an open source visualizer for ridership 
 3. Merge it. The [Deploy Site](.github/workflows/deploy.yaml) workflow rebuilds and publishes the site.
 
 No code changes are needed: charts pick up new months and new years automatically.
+Each page shows a monthly chart of the latest seven years (a year has the same colour on every
+page) and an annual chart of every year with its change from the year before; a year that is
+still in progress is compared with the same months of the previous year.
 
 ## How the site is built
 

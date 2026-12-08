@@ -74,13 +74,32 @@ describe('build', () => {
     assert.deepEqual(found, labels);
   });
 
-  test('has charts for rail corridors and only ridership for bus corridors', async () => {
-    const count = (html: string): number => html.split('<figure class="chart">').length - 1;
-    assert.equal(count(await read('index.html')), 2);
-    assert.equal(count(await read('corridors/roanoke.html')), 2);
+  test('has monthly and annual charts for rail corridors and only ridership for bus corridors', async () => {
+    const monthly = (html: string): number => html.split('<ul class="legend"').length - 1;
+    const annual = (html: string): number => html.split('<div class="plot" data-nearest="x">').length - 1;
+    for (const file of ['index.html', 'corridors/roanoke.html']) {
+      const html = await read(file);
+      assert.equal(monthly(html), 2, file);
+      assert.equal(annual(html), 2, file);
+    }
     const bus = await read('corridors/richmond-bus.html');
-    assert.equal(count(bus), 1);
+    assert.equal(monthly(bus), 1);
+    assert.equal(annual(bus), 1);
     assert.doesNotMatch(bus, /2025<\/li>/);
+  });
+
+  test('gives each year the same colour in every monthly chart (issue #181)', async () => {
+    const colours = new Map<string, string>();
+    for (const file of Object.keys(titles)) {
+      for (const [, slot, year] of (await read(file)).matchAll(
+        /<li class="(c\d)"><span class="swatch"><\/span>(\d{4})<\/li>/g,
+      )) {
+        assert.equal(colours.get(year) ?? slot, slot, `${year} in ${file}`);
+        colours.set(year, slot);
+      }
+    }
+    assert.ok(colours.size > 1);
+    assert.equal(new Set(colours.values()).size, colours.size);
   });
 
   test('links assets and the 404 home link under the base path', async () => {

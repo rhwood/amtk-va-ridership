@@ -16,3 +16,12 @@ test('nearest picks the closest point in two dimensions', () => {
 test('nearest returns -1 for no points', () => {
   assert.equal(nearest([], 0, 0), -1);
 });
+
+test('nearest can ignore the vertical distance', () => {
+  const points = [
+    { x: 0, y: 100 },
+    { x: 10, y: 0 },
+  ];
+  assert.equal(nearest(points, 2, 0), 1);
+  assert.equal(nearest(points, 2, 0, true), 0);
+});

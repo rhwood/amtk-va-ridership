@@ -1,4 +1,4 @@
-import { type SeriesFn, renderChart } from './chart.ts';
+import { MONTHLY_YEARS, type SeriesFn, renderAnnualChart, renderChart } from './chart.ts';
 import type { Row } from './csv.ts';
 
 export interface SiteData {
@@ -26,19 +26,32 @@ export type NavEntry = Page | NavGroup;
 
 export const isGroup = (entry: NavEntry): entry is NavGroup => 'pages' in entry;
 
-const ridership = (data: SiteData, name: string, seriesFn: SeriesFn, startYear = 2019): string =>
-  `<h2>Ridership</h2>` + renderChart({ title: `${name} ridership`, source: data.ridership, seriesFn, startYear });
+const byMonth = `<h3>By month (last ${MONTHLY_YEARS} years)</h3>`;
+const byYear = `<h3>By year</h3>`;
 
-const otp = (data: SiteData, name: string, seriesFn: SeriesFn, startYear = 2019): string =>
-  `<h2>On Time Performance</h2>` +
-  renderChart({
-    title: `${name} on time performance`,
-    source: data.otp,
-    seriesFn,
-    base: 10,
-    isPercentage: true,
-    startYear,
-  });
+const ridership = (data: SiteData, name: string, seriesFn: SeriesFn, startYear = 2019): string => {
+  const title = `${name} ridership`;
+  const source = data.ridership;
+  return (
+    `<h2>Ridership</h2>` +
+    byMonth +
+    renderChart({ title, source, seriesFn, startYear }) +
+    byYear +
+    renderAnnualChart({ title, source, seriesFn, kind: 'total', base: 10000, startYear })
+  );
+};
+
+const otp = (data: SiteData, name: string, seriesFn: SeriesFn, startYear = 2019): string => {
+  const title = `${name} on time performance`;
+  const source = data.otp;
+  return (
+    `<h2>On Time Performance</h2>` +
+    byMonth +
+    renderChart({ title, source, seriesFn, base: 10, isPercentage: true, startYear }) +
+    byYear +
+    renderAnnualChart({ title, source, seriesFn, kind: 'average', base: 10, isPercentage: true, startYear })
+  );
+};
 
 const notes = (...items: string[]): string =>
   `<h2>Notes</h2><ul class="notes">${items.map((item) => `<li>${item}</li>`).join('')}</ul>`;

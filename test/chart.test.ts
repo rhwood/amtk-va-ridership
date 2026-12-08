@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
+  MONTHLY_YEARS,
   colorSlot,
+  formatChange,
   formatTick,
   formatValue,
+  getAnnual,
   getMonthlyData,
   getRange,
   getYears,
+  monthList,
+  monthSpan,
+  renderAnnualChart,
   renderChart,
 } from '../src/build/chart.ts';
 import type { Row } from '../src/build/csv.ts';
@@ -64,6 +70,27 @@ describe('formatting', () => {
     assert.equal(colorSlot(2026), 7);
     assert.equal(colorSlot(2027), 0);
   });
+
+  test('the years in one monthly chart never share a colour (issue #181)', () => {
+    for (let first = 2019; first < 2060; first++) {
+      const slots = Array.from({ length: MONTHLY_YEARS }, (_e, i) => colorSlot(first + i));
+      assert.equal(new Set(slots).size, MONTHLY_YEARS, `${first}`);
+    }
+  });
+
+  test('changes', () => {
+    assert.equal(formatChange(12.44, 'total'), '+12.4%');
+    assert.equal(formatChange(-3.06, 'total'), '−3.1%');
+    assert.equal(formatChange(2.3, 'average'), '+2.3 pts');
+    assert.equal(formatChange(0.01, 'average'), '±0.0 pts');
+  });
+
+  test('month spans', () => {
+    assert.equal(monthSpan([1, 2, 3, 10]), 'Jan–Oct');
+    assert.equal(monthSpan([1]), 'Jan');
+    assert.equal(monthList([3, 1, 2]), 'Jan–Mar');
+    assert.equal(monthList([1, 3]), 'Jan, Mar');
+  });
 });
 
 describe('renderChart', () => {
@@ -74,10 +101,21 @@ describe('renderChart', () => {
     assert.doesNotMatch(html, />2019</);
   });
 
-  test('uses the full-source y ticks', () => {
+  test('fits the y ticks to the years shown', () => {
     for (const tick of ['>0<', '>1,500<', '>3,000<', '>4,500<', '>6,000<']) {
       assert.ok(html.includes(tick), tick);
     }
+    const latest = renderChart({ title: 'T', source: rows, seriesFn: (r) => r.A, startYear: 2021 });
+    for (const tick of ['>0<', '>250<', '>500<', '>750<', '>1,000<']) {
+      assert.ok(latest.includes(tick), tick);
+    }
+  });
+
+  test(`shows at most the latest ${MONTHLY_YEARS} years`, () => {
+    const many: Row[] = Array.from({ length: 10 }, (_e, i) => ({ Year: 2019 + i, Month: 1, A: 100 + i }));
+    const chart = renderChart({ title: 'T', source: many, seriesFn: (r) => r.A });
+    const legend = [...chart.matchAll(/<\/span>(\d{4})<\/li>/g)].map((m) => Number(m[1]));
+    assert.deepEqual(legend, [2022, 2023, 2024, 2025, 2026, 2027, 2028]);
   });
 
   test('labels every point for the tooltip and the data table', () => {
@@ -93,5 +131,118 @@ describe('renderChart', () => {
     const otp = renderChart({ title: 'OTP', source: rows, seriesFn: (r) => r.B, base: 10, isPercentage: true });
     assert.match(otp, /data-v="50.00%"/);
     assert.ok(otp.includes('>57.5%<'));
+  });
+});
+
+describe('getAnnual', () => {
+  const full = (year: number, value: number): Row[] =>
+    Array.from({ length: 12 }, (_e, i) => ({ Year: year, Month: i + 1, V: value }));
+
+  test('totals each year and gives the percent change', () => {
+    const annual = getAnnual([...full(2019, 10), ...full(2020, 15)], 2019, (r) => r.V, 'total');
+    assert.deepEqual(
+      annual.map(({ year, value, partial, change }) => ({ year, value, partial, change })),
+      [
+        { year: 2019, value: 120, partial: false, change: undefined },
+        { year: 2020, value: 180, partial: false, change: 50 },
+      ],
+    );
+  });
+
+  test('compares a partial year with the same months of the year before', () => {
+    const partial: Row[] = [
+      { Year: 2021, Month: 1, V: 20 },
+      { Year: 2021, Month: 2, V: 20 },
+    ];
+    const rows2020 = full(2020, 10).map((r) => (r.Month > 2 ? { ...r, V: 1000 } : r));
+    const [, current] = getAnnual([...rows2020, ...partial], 2020, (r) => r.V, 'total');
+    assert.equal(current.partial, true);
+    assert.deepEqual(current.months, [1, 2]);
+    assert.equal(current.value, 40);
+    assert.equal(current.change, 100);
+  });
+
+  test('averages skip months with no service and give the change in points', () => {
+    const rows2023 = full(2023, 70);
+    const rows2024 = full(2024, 80).map((r) => (r.Month === 12 ? { ...r, V: 0 } : r));
+    const annual = getAnnual([...rows2023, ...rows2024, ...full(2025, 0)], 2019, (r) => r.V, 'average');
+    assert.deepEqual(
+      annual.map(({ year, value, change }) => ({ year, value, change })),
+      [
+        { year: 2023, value: 70, change: undefined },
+        { year: 2024, value: 80, change: 10 },
+      ],
+    );
+  });
+
+  test('compares an average only over the months with service', () => {
+    const rows2025 = full(2025, 70).map((r) => (r.Month === 1 ? { ...r, V: 90 } : r));
+    const rows2026: Row[] = [
+      { Year: 2026, Month: 1, V: 80 },
+      { Year: 2026, Month: 2, V: 0 },
+    ];
+    const [, current] = getAnnual([...rows2025, ...rows2026], 2025, (r) => r.V, 'average');
+    assert.deepEqual(current.compared, [1]);
+    assert.equal(current.change, -10);
+    const html = renderAnnualChart({
+      title: 'T',
+      source: [...rows2025, ...rows2026],
+      seriesFn: (r) => r.V,
+      kind: 'average',
+      base: 10,
+      isPercentage: true,
+    });
+    assert.match(html, /data-l="2026 \(Jan–Feb\)" data-v="80.00%" data-d="−10.0 pts vs Jan 2025"/);
+  });
+
+  test('does not compare with years before startYear or a zero total', () => {
+    const annual = getAnnual([...full(2019, 0), ...full(2020, 5), ...full(2021, 5)], 2020, (r) => r.V, 'total');
+    assert.equal(annual[0].change, undefined);
+    assert.equal(annual[1].change, 0);
+    assert.equal(getAnnual([...full(2019, 0), ...full(2020, 5)], 2019, (r) => r.V, 'total')[1].change, undefined);
+  });
+});
+
+describe('renderAnnualChart', () => {
+  const source: Row[] = [
+    ...Array.from({ length: 12 }, (_e, i) => ({ Year: 2024, Month: i + 1, V: 1000 })),
+    ...Array.from({ length: 10 }, (_e, i) => ({ Year: 2025, Month: i + 1, V: 1100 })),
+  ];
+  const html = renderAnnualChart({ title: 'Test', source, seriesFn: (r) => r.V, kind: 'total' });
+
+  test('draws one bar per year, marking the partial year', () => {
+    assert.match(
+      html,
+      /<rect x="[\d.]+" y="[\d.]+" width="[\d.]+" height="[\d.]+" data-l="2024" data-v="12,000" data-d=""/,
+    );
+    assert.match(
+      html,
+      /<rect class="partial" [^>]*data-l="2025 \(Jan–Oct\)" data-v="11,000" data-d="\+10.0% vs Jan–Oct 2024"/,
+    );
+    assert.ok(html.includes('>+10.0%</text>'));
+  });
+
+  test('starts the axis at zero', () => {
+    for (const tick of ['>0<', '>3,000<', '>12,000<']) {
+      assert.ok(html.includes(tick), tick);
+    }
+  });
+
+  test('lists every year in the data table', () => {
+    assert.match(html, /<tr><th scope="row">2024<\/th><td>12,000<\/td><td><\/td><\/tr>/);
+    assert.match(html, /<tr><th scope="row">2025 \(Jan–Oct\)<\/th><td>11,000<\/td><td>\+10.0% vs Jan–Oct 2024<\/td>/);
+  });
+
+  test('formats averages as percentages', () => {
+    const otp = renderAnnualChart({
+      title: 'OTP',
+      source,
+      seriesFn: (r) => r.V / 20,
+      kind: 'average',
+      base: 10,
+      isPercentage: true,
+    });
+    assert.match(otp, /data-l="2024" data-v="50.00%"/);
+    assert.match(otp, /data-d="\+5.0 pts vs Jan–Oct 2024"/);
   });
 });

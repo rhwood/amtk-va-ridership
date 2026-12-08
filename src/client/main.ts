@@ -33,12 +33,13 @@ for (const plot of document.querySelectorAll<HTMLElement>('.plot')) {
     continue;
   }
   const view = svg.viewBox.baseVal;
-  const points = [...svg.querySelectorAll<SVGCircleElement>('circle[data-v]')].map((el) => ({
-    el,
-    x: el.cx.baseVal.value,
-    y: el.cy.baseVal.value,
-  }));
-  let active: SVGCircleElement | undefined;
+  const xOnly = plot.dataset.nearest === 'x';
+  // Anchor each tooltip at the top centre of its point or bar.
+  const points = [...svg.querySelectorAll<SVGGraphicsElement>('[data-v]')].map((el) => {
+    const box = el.getBBox();
+    return { el, x: box.x + box.width / 2, y: box.y };
+  });
+  let active: SVGGraphicsElement | undefined;
 
   const hide = (): void => {
     active?.classList.remove('active');
@@ -50,7 +51,7 @@ for (const plot of document.querySelectorAll<HTMLElement>('.plot')) {
     const box = svg.getBoundingClientRect();
     const x = ((event.clientX - box.left) / box.width) * view.width;
     const y = ((event.clientY - box.top) / box.height) * view.height;
-    const point = points[nearest(points, x, y)];
+    const point = points[nearest(points, x, y, xOnly)];
     if (!point || point.el === active) {
       return;
     }
@@ -63,6 +64,11 @@ for (const plot of document.querySelectorAll<HTMLElement>('.plot')) {
     const value = document.createElement('b');
     value.textContent = point.el.dataset.v ?? '';
     tip.append(label, value);
+    if (point.el.dataset.d) {
+      const change = document.createElement('small');
+      change.textContent = point.el.dataset.d;
+      tip.append(change);
+    }
     tip.className = `tip ${point.el.parentElement?.classList[1] ?? ''}`;
     tip.style.left = `${(point.x / view.width) * 100}%`;
     tip.style.top = `${(point.y / view.height) * 100}%`;
