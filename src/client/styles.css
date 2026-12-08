@@ -323,10 +323,6 @@ main:focus {
   .plot svg {
     font-size: 20px;
   }
-
-  .plot .change {
-    font-size: 17px;
-  }
 }
 
 .plot .grid {
@@ -361,11 +357,6 @@ main:focus {
 .series circle.partial {
   fill: var(--surface);
   stroke: var(--c);
-}
-
-.plot .change {
-  fill: var(--text);
-  font-weight: 600;
 }
 
 .series circle.active {

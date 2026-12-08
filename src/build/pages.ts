@@ -41,9 +41,27 @@ const ridership = (data: SiteData, name: string, seriesFn: SeriesFn, startYear =
   );
 };
 
-const otp = (data: SiteData, name: string, seriesFn: SeriesFn, startYear = 2019): string => {
+/** CSV columns of the rail corridors, which are the ones with on time performance. */
+export const RAIL_CORRIDORS = ['NewportNews', 'Norfolk', 'Richmond', 'Roanoke'];
+
+/**
+ * On time performance averaged over `corridors` (one corridor gives its own value). A corridor
+ * with no riders in a month is left out, because suspended trains are reported as 0% on time
+ * (issue #876). Undefined when none of the corridors ran.
+ */
+export function otpSeries(data: SiteData, corridors: string[]): SeriesFn {
+  const riders = new Map(data.ridership.map((row) => [`${row.Year}-${row.Month}`, row]));
+  return (row) => {
+    const ridersRow = riders.get(`${row.Year}-${row.Month}`);
+    const values = corridors.filter((c) => ridersRow?.[c] !== 0).map((c) => row[c]);
+    return values.length === 0 ? undefined : values.reduce((a, b) => a + b, 0) / values.length;
+  };
+}
+
+const otp = (data: SiteData, name: string, corridors: string[], startYear = 2019): string => {
   const title = `${name} on time performance`;
   const source = data.otp;
+  const seriesFn = otpSeries(data, corridors);
   return (
     `<h2>On Time Performance</h2>` +
     byMonth +
@@ -73,7 +91,7 @@ const overall: Page = {
       'Overall',
       (row) => row.NewportNews + row.Norfolk + row.Richmond + row.Roanoke + row.HamptonRoadsBus + row.RichmondBus,
     ) +
-    otp(data, 'Overall', (row) => (row.NewportNews + row.Norfolk + row.Richmond + row.Roanoke) / 4),
+    otp(data, 'Overall', RAIL_CORRIDORS),
 };
 
 const newportNews: Page = {
@@ -83,7 +101,7 @@ const newportNews: Page = {
   body: (data) =>
     `<h1>Newport News Corridor</h1>` +
     ridership(data, 'Newport News', (row) => row.NewportNews) +
-    otp(data, 'Newport News', (row) => row.NewportNews) +
+    otp(data, 'Newport News', ['NewportNews']) +
     notes('A roundtrip cancelled due to the pandemic was resumed in July 2022.'),
 };
 
@@ -94,7 +112,7 @@ const norfolk: Page = {
   body: (data) =>
     `<h1>Norfolk Corridor</h1>` +
     ridership(data, 'Norfolk', (row) => row.Norfolk) +
-    otp(data, 'Norfolk', (row) => row.Norfolk) +
+    otp(data, 'Norfolk', ['Norfolk']) +
     notes(
       'A second roundtrip was added in March 2019.',
       'A third roundtrip was added in July 2022.',
@@ -112,7 +130,7 @@ const richmond: Page = {
     `The entirety of the Richmond corridor is shared with the Newport News corridor, and all of the Richmond ` +
     `corridor except the Richmond Main Street station is shared with the Norfolk corridor.</p>` +
     ridership(data, 'Richmond', (row) => row.Richmond) +
-    otp(data, 'Richmond', (row) => row.Richmond) +
+    otp(data, 'Richmond', ['Richmond']) +
     notes(
       'Service only on this corridor was suspended from April 2020 to September 2021 due to the pandemic.',
       'In September 2021, service was extended from Richmond Staple Mills station to Richmond Main Street station.',
@@ -127,7 +145,7 @@ const roanoke: Page = {
   body: (data) =>
     `<h1>Roanoke Corridor</h1>` +
     ridership(data, 'Roanoke', (row) => row.Roanoke) +
-    otp(data, 'Roanoke', (row) => row.Roanoke) +
+    otp(data, 'Roanoke', ['Roanoke']) +
     notes('A second roundtrip was added in July 2022.'),
 };
 

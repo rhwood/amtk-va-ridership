@@ -1,7 +1,7 @@
 import type { Row } from './csv.ts';
 
-/** Picks the value to plot from one CSV row. */
-export type SeriesFn = (row: Row) => number;
+/** Picks the value to plot from one CSV row; `undefined` means there is no data for that month. */
+export type SeriesFn = (row: Row) => number | undefined;
 
 export interface Point {
   name: number;
@@ -29,18 +29,31 @@ export const getYears = (source: Row[], startYear: number): number[] =>
     [],
   );
 
-/** One point per month of `year`. */
+/** One point per month of `year` that has data. */
 export const getMonthlyData = (source: Row[], year: number, yFn: SeriesFn): Point[] =>
-  source.filter((row) => row.Year === year).map((row) => ({ name: row.Year, x: row.Month, y: yFn(row) }));
+  source.flatMap((row) => {
+    const y = row.Year === year ? yFn(row) : undefined;
+    return y === undefined ? [] : [{ name: row.Year, x: row.Month, y }];
+  });
 
-/** Five evenly spaced y-axis ticks spanning every row of the source, rounded out to a multiple of `base`. */
+/**
+ * Five evenly spaced y-axis ticks spanning every value in the source, rounded out to a multiple
+ * of `base`. Months without data are ignored; with no data at all the ticks run from 0 to `base`.
+ */
 export const getRange = (source: Row[], nFn: SeriesFn, base: number = 1000): number[] => {
   let max = 0;
   let min = Number.MAX_SAFE_INTEGER;
   for (const row of source) {
     const n = nFn(row);
+    if (n === undefined) {
+      continue;
+    }
     max = max < n ? n : max;
     min = min > n ? n : min;
+  }
+  if (min > max) {
+    min = 0;
+    max = base;
   }
   max = Math.ceil(max / base) * base;
   min = Math.floor(min / base) * base;
@@ -79,7 +92,7 @@ export interface ChartOptions {
 const WIDTH = 640;
 const HEIGHT = 300;
 const MARGIN = { top: 16, right: 16, bottom: 36, left: 72 };
-const ANNUAL_MARGIN = { top: 28, right: 16, bottom: 56, left: 72 };
+const ANNUAL_MARGIN = { top: 16, right: 16, bottom: 56, left: 72 };
 const INSET = 12; // keeps the first and last month's points off the plot edges
 const PLOT_W = WIDTH - MARGIN.left - MARGIN.right;
 const PLOT_H = HEIGHT - MARGIN.top - MARGIN.bottom;
@@ -171,7 +184,10 @@ export function renderChart({
 
   const lines = series
     .map(({ year, slot, points }) => {
-      const d = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${xPos(p.x)} ${yPos(p.y)}`).join('');
+      // Start a new segment after a gap so no line is drawn across months without data.
+      const d = points
+        .map((p, i) => `${i === 0 || p.x !== points[i - 1].x + 1 ? 'M' : 'L'}${xPos(p.x)} ${yPos(p.y)}`)
+        .join('');
       const dots = points
         .map(
           (p) =>
@@ -226,10 +242,7 @@ export interface AnnualPoint {
   months: number[];
   /** True when the year has fewer than 12 months of data. */
   partial: boolean;
-  /**
-   * Months compared with the previous year: the months with data, or for averages only the
-   * months with service (non-zero values).
-   */
+  /** Months with a value, which are the months compared with the previous year. */
   compared: number[];
   /**
    * Change from the same months of the previous year: percent for totals, percentage points for
@@ -247,15 +260,15 @@ const combine = (values: number[], kind: AnnualKind): number | undefined => {
 };
 
 /**
- * One value per year from `startYear` on. For averages, months with a value of 0 (no service)
- * are left out, and a year with no other months is left out entirely.
+ * One value per year from `startYear` on, over the months that have a value; a year with no
+ * values is left out.
  */
 export function getAnnual(source: Row[], startYear: number, seriesFn: SeriesFn, kind: AnnualKind): AnnualPoint[] {
   const valuesIn = (year: number, monthSet?: number[]): number[] =>
     source
       .filter((row) => row.Year === year && (!monthSet || monthSet.includes(row.Month)))
       .map(seriesFn)
-      .filter((v) => kind === 'total' || v !== 0);
+      .filter((v) => v !== undefined);
   const result: AnnualPoint[] = [];
   for (const year of getYears(source, startYear)) {
     const value = combine(valuesIn(year), kind);
@@ -264,7 +277,7 @@ export function getAnnual(source: Row[], startYear: number, seriesFn: SeriesFn, 
     }
     const yearRows = source.filter((row) => row.Year === year);
     const yearMonths = yearRows.map((row) => row.Month);
-    const compared = yearRows.filter((row) => kind === 'total' || seriesFn(row) !== 0).map((row) => row.Month);
+    const compared = yearRows.filter((row) => seriesFn(row) !== undefined).map((row) => row.Month);
     const previous = combine(valuesIn(year - 1, compared), kind);
     let change: number | undefined;
     if (previous !== undefined && year - 1 >= startYear) {
@@ -312,8 +325,8 @@ export interface AnnualChartOptions {
 }
 
 /**
- * Render a line chart of yearly totals or averages, each point labelled with the change from the
- * year before. A year still in progress gets a hollow point and a dashed segment.
+ * Render a line chart of yearly totals or averages; each point's tooltip gives the change from
+ * the year before. A year still in progress gets a hollow point and a dashed segment.
  */
 export function renderAnnualChart({
   title,
@@ -330,12 +343,9 @@ export function renderAnnualChart({
   const plotW = WIDTH - ANNUAL_MARGIN.left - ANNUAL_MARGIN.right;
   const plotH = HEIGHT - ANNUAL_MARGIN.top - ANNUAL_MARGIN.bottom;
   const values = items.map((item) => item.value);
-  // Leave room above and below the line for the change labels.
-  const min = values.length > 0 ? Math.min(...values) : 0;
-  const max = values.length > 0 ? Math.max(...values) : 0;
-  const pad = (max - min) * 0.15;
-  const lo = Math.max(0, Math.floor((min - pad) / base) * base);
-  const hi = Math.ceil((max + pad) / base) * base || base;
+  const lo = values.length > 0 ? Math.floor(Math.min(...values) / base) * base : 0;
+  const top = values.length > 0 ? Math.ceil(Math.max(...values) / base) * base : base;
+  const hi = top > lo ? top : lo + base;
   const ticks = Array.from({ length: 5 }, (_e, i) => lo + ((hi - lo) / 4) * i);
   const span = hi - lo || 1;
   const yPos = (value: number): number => round(ANNUAL_MARGIN.top + (1 - (value - lo) / span) * plotH);
@@ -385,17 +395,7 @@ export function renderAnnualChart({
   const labels = items
     .map((item, i) => {
       const x = xPos(i);
-      // Rises are labelled above the point and falls below it, away from the incoming line,
-      // unless that would run into the x-axis or off the top.
-      const y = yPos(item.value);
-      const below = item.change !== undefined && item.change < 0 ? y + 24 < baseline - 4 : y - 12 < ANNUAL_MARGIN.top;
-      const change =
-        item.change === undefined
-          ? ''
-          : `<text class="change" x="${x}" y="${below ? y + 24 : y - 12}" text-anchor="middle">` +
-            `${formatChange(item.change, kind)}</text>`;
       return (
-        change +
         `<text class="tick" x="${x}" y="${baseline + 24}" text-anchor="middle">${item.year}</text>` +
         (item.partial
           ? `<text class="tick" x="${x}" y="${baseline + 46}" text-anchor="middle">${monthSpan(item.months)}</text>`

@@ -88,6 +88,26 @@ describe('build', () => {
     assert.doesNotMatch(bus, /2025<\/li>/);
   });
 
+  test('leaves suspended service out of on time performance (issue #876)', async () => {
+    const otpCharts = (html: string): string => html.slice(html.indexOf('<h2>On Time Performance</h2>'));
+    const richmond = otpCharts(await read('corridors/richmond.html'));
+    assert.match(richmond, /data-l="Jan 2026"/);
+    assert.doesNotMatch(richmond, /data-l="Feb 2026"/);
+
+    const otp = await readFile(join(import.meta.dirname, '..', 'src', 'monthly-otp.csv'), 'utf8');
+    const feb = otp
+      .split('\n')
+      .find((line) => line.startsWith('2026,2,'))
+      ?.split(',')
+      .map(Number);
+    assert.ok(feb);
+    // Columns: Year, Month, Roanoke, NewportNews, Norfolk, Richmond (suspended), …
+    const expected = (feb[2] + feb[3] + feb[4]) / 3;
+    const overall = otpCharts(await read('index.html'));
+    const value = /data-l="Feb 2026" data-v="([\d.]+)%"/.exec(overall)?.[1];
+    assert.equal(value, expected.toFixed(2));
+  });
+
   test('gives each year the same colour in every monthly chart (issue #181)', async () => {
     const colours = new Map<string, string>();
     for (const file of Object.keys(titles)) {

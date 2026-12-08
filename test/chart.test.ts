@@ -42,6 +42,32 @@ describe('data helpers (same behaviour as the old MultiYearChart.tsx)', () => {
     );
   });
 
+  test('months without data are skipped', () => {
+    const fn = (r: Row): number | undefined => (r.Month === 2 ? undefined : r.A);
+    assert.deepEqual(
+      getMonthlyData(rows, 2019, fn).map((p) => p.x),
+      [1],
+    );
+    assert.deepEqual(
+      getRange(rows, (r) => (r.A > 2000 ? undefined : r.A)),
+      [0, 500, 1000, 1500, 2000],
+    );
+    assert.deepEqual(
+      getRange(rows, () => undefined),
+      [0, 250, 500, 750, 1000],
+    );
+  });
+
+  test('a gap breaks the monthly line', () => {
+    const source: Row[] = [1, 2, 3, 4].map((m) => ({ Year: 2024, Month: m, A: m === 3 ? 0 : 100 * m }));
+    const html = renderChart({ title: 'T', source, seriesFn: (r) => (r.A === 0 ? undefined : r.A), startYear: 2024 });
+    const d = /<path d="([^"]+)"/.exec(html)?.[1] ?? '';
+    assert.equal(d.split('M').length - 1, 2);
+    assert.equal(html.split('<circle').length - 1, 3);
+    assert.doesNotMatch(html, /data-l="Mar 2024"/);
+    assert.match(html, /<th scope="row">Mar<\/th><td><\/td>/);
+  });
+
   test('getRange gives five ticks rounded out to the base, across every row', () => {
     assert.deepEqual(
       getRange(rows, (r) => r.A),
@@ -163,10 +189,12 @@ describe('getAnnual', () => {
     assert.equal(current.change, 100);
   });
 
-  test('averages skip months with no service and give the change in points', () => {
+  const noService = (r: Row): number | undefined => (r.V === 0 ? undefined : r.V);
+
+  test('averages skip months without data and give the change in points', () => {
     const rows2023 = full(2023, 70);
     const rows2024 = full(2024, 80).map((r) => (r.Month === 12 ? { ...r, V: 0 } : r));
-    const annual = getAnnual([...rows2023, ...rows2024, ...full(2025, 0)], 2019, (r) => r.V, 'average');
+    const annual = getAnnual([...rows2023, ...rows2024, ...full(2025, 0)], 2019, noService, 'average');
     assert.deepEqual(
       annual.map(({ year, value, change }) => ({ year, value, change })),
       [
@@ -176,19 +204,19 @@ describe('getAnnual', () => {
     );
   });
 
-  test('compares an average only over the months with service', () => {
+  test('compares an average only over the months with data', () => {
     const rows2025 = full(2025, 70).map((r) => (r.Month === 1 ? { ...r, V: 90 } : r));
     const rows2026: Row[] = [
       { Year: 2026, Month: 1, V: 80 },
       { Year: 2026, Month: 2, V: 0 },
     ];
-    const [, current] = getAnnual([...rows2025, ...rows2026], 2025, (r) => r.V, 'average');
+    const [, current] = getAnnual([...rows2025, ...rows2026], 2025, noService, 'average');
     assert.deepEqual(current.compared, [1]);
     assert.equal(current.change, -10);
     const html = renderAnnualChart({
       title: 'T',
       source: [...rows2025, ...rows2026],
-      seriesFn: (r) => r.V,
+      seriesFn: noService,
       kind: 'average',
       base: 10,
       isPercentage: true,
@@ -229,11 +257,11 @@ describe('renderAnnualChart', () => {
       html,
       /<circle class="partial" [^>]*data-l="2025 \(Jan–Oct\)" data-v="11,000" data-d="\+10.0% vs Jan–Oct 2024"/,
     );
-    assert.ok(html.includes('>+10.0%</text>'));
+    assert.doesNotMatch(html, /class="change"/);
   });
 
-  test('fits the axis to the values with room for labels, rounded out to the base', () => {
-    for (const tick of ['>10,000<', '>11,500<', '>13,000<']) {
+  test('fits the axis to the values, rounded out to the base', () => {
+    for (const tick of ['>10,000<', '>10,500<', '>12,000<']) {
       assert.ok(html.includes(tick), tick);
     }
   });
