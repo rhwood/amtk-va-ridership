@@ -53,8 +53,8 @@ const overall: Page = {
   title: 'Amtrak Virginia Ridership | Overall',
   body: (data) =>
     `<h1>Overall</h1>` +
-    `<p>The Virginia Rail Passenger Authority (VRPA) sponsors eight Amtrak trains on four corridors. ` +
-    `This site visualizes the ridership data for those trains as provided monthly by the VRPA.</p>` +
+    `<p>The Virginia Passenger Rail Authority (VPRA) sponsors eight Amtrak trains on four corridors. ` +
+    `This site visualizes the ridership data for those trains as provided monthly by the VPRA.</p>` +
     ridership(
       data,
       'Overall',
@@ -85,7 +85,7 @@ const norfolk: Page = {
     notes(
       'A second roundtrip was added in March 2019.',
       'A third roundtrip was added in July 2022.',
-      'Starting in January 2026, one roundtrip was replaced with busses to accommodate the Long Bridge project.',
+      'Starting in January 2026, one roundtrip was replaced with buses to accommodate the Long Bridge project.',
     ),
 };
 
@@ -96,14 +96,14 @@ const richmond: Page = {
   body: (data) =>
     `<h1>Richmond Corridor</h1>` +
     `<p>The Richmond corridor consists of Northeast Regional services terminating at Richmond Main Street station. ` +
-    `The entirety of the Richmond corridor is shared with the Newport News corridor, and all of the Richmod ` +
+    `The entirety of the Richmond corridor is shared with the Newport News corridor, and all of the Richmond ` +
     `corridor except the Richmond Main Street station is shared with the Norfolk corridor.</p>` +
     ridership(data, 'Richmond', (row) => row.Richmond) +
     otp(data, 'Richmond', (row) => row.Richmond) +
     notes(
-      'Services only on this corridor was suspended from April 2020 to September 2021 due to the pandemic.',
+      'Service only on this corridor was suspended from April 2020 to September 2021 due to the pandemic.',
       'In September 2021, service was extended from Richmond Staple Mills station to Richmond Main Street station.',
-      'Starting in January 2026, service was replaced with busses to accommodate the Long Bridge project.',
+      'Starting in January 2026, service was replaced with buses to accommodate the Long Bridge project.',
     ),
 };
 
@@ -150,7 +150,7 @@ const sources: Page = {
   title: 'Amtrak Virginia Ridership | Sources',
   body: () =>
     `<h1>Sources</h1>` +
-    `<p>The data for this visualizer is sourced from the Virgina Passenger Rail Authority, which periodically ` +
+    `<p>The data for this visualizer is sourced from the Virginia Passenger Rail Authority, which periodically ` +
     `provides updated ridership and on time performance (OTP) statistics.</p>` +
     `<p>VPRA publishes this data monthly as PDF reports, one report per calendar year. The data from these PDF ` +
     `reports are copied by hand into a CSV file which is used to produce the graphs in this visualizer.</p>` +

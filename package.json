@@ -1,7 +1,7 @@
 {
   "name": "amtk-va-ridership",
   "version": "0.0.1",
-  "description": "Amtrak Viginia Ridership visualizer",
+  "description": "Amtrak Virginia Ridership visualizer",
   "repository": "https://github.com/rhwood/amtk-va-ridership.git",
   "homepage": "https://rhwood.github.io/amtk-va-ridership",
   "license": "Apache-2.0",
