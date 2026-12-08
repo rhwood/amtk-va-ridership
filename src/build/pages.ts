@@ -1,0 +1,209 @@
+import { type SeriesFn, renderChart } from './chart.ts';
+import type { Row } from './csv.ts';
+
+export interface SiteData {
+  ridership: Row[];
+  otp: Row[];
+}
+
+export interface Page {
+  /** URL path below the base path, without extension; '' is the home page. */
+  path: string;
+  /** Navigation label. */
+  label: string;
+  /** Document title. */
+  title: string;
+  /** Main content HTML; `base` is the site's base path, e.g. '/' or '/amtk-va-ridership/'. */
+  body: (data: SiteData, base: string) => string;
+}
+
+export interface NavGroup {
+  label: string;
+  pages: Page[];
+}
+
+export type NavEntry = Page | NavGroup;
+
+export const isGroup = (entry: NavEntry): entry is NavGroup => 'pages' in entry;
+
+const ridership = (data: SiteData, name: string, seriesFn: SeriesFn, startYear = 2019): string =>
+  `<h2>Ridership</h2>` + renderChart({ title: `${name} ridership`, source: data.ridership, seriesFn, startYear });
+
+const otp = (data: SiteData, name: string, seriesFn: SeriesFn, startYear = 2019): string =>
+  `<h2>On Time Performance</h2>` +
+  renderChart({
+    title: `${name} on time performance`,
+    source: data.otp,
+    seriesFn,
+    base: 10,
+    isPercentage: true,
+    startYear,
+  });
+
+const notes = (...items: string[]): string =>
+  `<h2>Notes</h2><ul class="notes">${items.map((item) => `<li>${item}</li>`).join('')}</ul>`;
+
+const links = (primary: [string, string][], secondary: [string, string][]): string =>
+  `<p class="actions">${primary.map(([href, text]) => `<a class="button" href="${href}">${text}</a>`).join('')}</p>` +
+  `<p class="actions">${secondary.map(([href, text]) => `<a href="${href}">${text}</a>`).join('')}</p>`;
+
+const overall: Page = {
+  path: '',
+  label: 'Overall',
+  title: 'Amtrak Virginia Ridership | Overall',
+  body: (data) =>
+    `<h1>Overall</h1>` +
+    `<p>The Virginia Rail Passenger Authority (VRPA) sponsors eight Amtrak trains on four corridors. ` +
+    `This site visualizes the ridership data for those trains as provided monthly by the VRPA.</p>` +
+    ridership(
+      data,
+      'Overall',
+      (row) => row.NewportNews + row.Norfolk + row.Richmond + row.Roanoke + row.HamptonRoadsBus + row.RichmondBus,
+    ) +
+    otp(data, 'Overall', (row) => (row.NewportNews + row.Norfolk + row.Richmond + row.Roanoke) / 4),
+};
+
+const newportNews: Page = {
+  path: 'corridors/newport-news',
+  label: 'Newport News',
+  title: 'Amtrak Virginia Ridership | Newport News',
+  body: (data) =>
+    `<h1>Newport News Corridor</h1>` +
+    ridership(data, 'Newport News', (row) => row.NewportNews) +
+    otp(data, 'Newport News', (row) => row.NewportNews) +
+    notes('A roundtrip cancelled due to the pandemic was resumed in July 2022.'),
+};
+
+const norfolk: Page = {
+  path: 'corridors/norfolk',
+  label: 'Norfolk',
+  title: 'Amtrak Virginia Ridership | Norfolk',
+  body: (data) =>
+    `<h1>Norfolk Corridor</h1>` +
+    ridership(data, 'Norfolk', (row) => row.Norfolk) +
+    otp(data, 'Norfolk', (row) => row.Norfolk) +
+    notes(
+      'A second roundtrip was added in March 2019.',
+      'A third roundtrip was added in July 2022.',
+      'Starting in January 2026, one roundtrip was replaced with busses to accommodate the Long Bridge project.',
+    ),
+};
+
+const richmond: Page = {
+  path: 'corridors/richmond',
+  label: 'Richmond',
+  title: 'Amtrak Virginia Ridership | Richmond',
+  body: (data) =>
+    `<h1>Richmond Corridor</h1>` +
+    `<p>The Richmond corridor consists of Northeast Regional services terminating at Richmond Main Street station. ` +
+    `The entirety of the Richmond corridor is shared with the Newport News corridor, and all of the Richmod ` +
+    `corridor except the Richmond Main Street station is shared with the Norfolk corridor.</p>` +
+    ridership(data, 'Richmond', (row) => row.Richmond) +
+    otp(data, 'Richmond', (row) => row.Richmond) +
+    notes(
+      'Services only on this corridor was suspended from April 2020 to September 2021 due to the pandemic.',
+      'In September 2021, service was extended from Richmond Staple Mills station to Richmond Main Street station.',
+      'Starting in January 2026, service was replaced with busses to accommodate the Long Bridge project.',
+    ),
+};
+
+const roanoke: Page = {
+  path: 'corridors/roanoke',
+  label: 'Roanoke',
+  title: 'Amtrak Virginia Ridership | Roanoke',
+  body: (data) =>
+    `<h1>Roanoke Corridor</h1>` +
+    ridership(data, 'Roanoke', (row) => row.Roanoke) +
+    otp(data, 'Roanoke', (row) => row.Roanoke) +
+    notes('A second roundtrip was added in July 2022.'),
+};
+
+const hamptonRoadsBus: Page = {
+  path: 'corridors/hampton-roads-bus',
+  label: 'Hampton Roads Express Bus',
+  title: 'Amtrak Virginia Ridership | Hampton Roads Express Bus',
+  body: (data) =>
+    `<h1>Hampton Roads Express Bus Corridor</h1>` +
+    ridership(data, 'Hampton Roads Express Bus', (row) => row.HamptonRoadsBus, 2026) +
+    notes(
+      'Supplemental bus service for Hampton Roads started in January 2026.',
+      'On Time Performance is not provided for Express Bus routes.',
+    ),
+};
+
+const richmondBus: Page = {
+  path: 'corridors/richmond-bus',
+  label: 'Richmond Express Bus',
+  title: 'Amtrak Virginia Ridership | Richmond Express Bus',
+  body: (data) =>
+    `<h1>Richmond Express Bus Corridor</h1>` +
+    ridership(data, 'Richmond Express Bus', (row) => row.RichmondBus, 2026) +
+    notes(
+      'Supplemental bus service for Richmond started in March 2026.',
+      'On Time Performance is not provided for Express Bus routes.',
+    ),
+};
+
+const sources: Page = {
+  path: 'sources',
+  label: 'Sources',
+  title: 'Amtrak Virginia Ridership | Sources',
+  body: () =>
+    `<h1>Sources</h1>` +
+    `<p>The data for this visualizer is sourced from the Virgina Passenger Rail Authority, which periodically ` +
+    `provides updated ridership and on time performance (OTP) statistics.</p>` +
+    `<p>VPRA publishes this data monthly as PDF reports, one report per calendar year. The data from these PDF ` +
+    `reports are copied by hand into a CSV file which is used to produce the graphs in this visualizer.</p>` +
+    links(
+      [
+        ['https://github.com/rhwood/amtk-va-ridership/blob/main/src/monthly-ridership.csv', 'Ridership CSV Data'],
+        ['https://github.com/rhwood/amtk-va-ridership/blob/main/src/monthly-otp.csv', 'OTP CSV Data'],
+      ],
+      [
+        ['https://vapassengerrailauthority.org/resources/ridership-reports/', 'Ridership Reports'],
+        ['https://vapassengerrailauthority.org/resources/resources-otp-reports/', 'OTP Reports'],
+        ['https://vapassengerrailauthority.org/about/executive-directors-reports/', 'Executive Director&#39;s Reports'],
+        ['https://vapassengerrailauthority.org', 'VPRA'],
+      ],
+    ),
+};
+
+const support: Page = {
+  path: 'support',
+  label: 'Support',
+  title: 'Amtrak Virginia Ridership | Support Page',
+  body: () =>
+    `<h1>Support</h1>` +
+    `<p>This site is not affiliated with Amtrak or the Virginia Passenger Rail Authority.</p>` +
+    `<p>This site was built as much to learn and practice the underlying techniques as to provide a visualization ` +
+    `for publicly provided data available elsewhere. Please report any issues on GitHub.</p>` +
+    `<p>Made by ✋ with ❤️ and ☕️ in Herndon, Virginia.</p>` +
+    links(
+      [['https://github.com/rhwood/amtk-va-ridership/issues', 'GitHub Issues']],
+      [
+        ['https://www.amtrak.com/virginia', 'Amtrak'],
+        ['https://vapassengerrailauthority.org', 'VPRA'],
+        ['https://en.wikipedia.org/wiki/Amtrak_Virginia', 'Wikipedia'],
+      ],
+    ),
+};
+
+/** Navigation, in display order. */
+export const nav: NavEntry[] = [
+  overall,
+  { label: 'Corridors', pages: [newportNews, norfolk, richmond, roanoke, hamptonRoadsBus, richmondBus] },
+  sources,
+  support,
+];
+
+export const pages: Page[] = nav.flatMap((entry) => (isGroup(entry) ? entry.pages : [entry]));
+
+export const notFound: Page = {
+  path: '404',
+  label: '',
+  title: 'Amtrak Virginia Ridership | Page Not Found',
+  body: (_data, base) =>
+    `<h1>404 Page not found</h1>` +
+    `<p>We didn&#39;t find a page that matches the address you navigated to.</p>` +
+    `<p class="actions"><a class="button" href="${base}">Take me home</a></p>`,
+};

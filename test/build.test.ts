@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { build, normalizeBase } from '../src/build/build.ts';
+
+const titles: Record<string, string> = {
+  'index.html': 'Amtrak Virginia Ridership | Overall',
+  'corridors/newport-news.html': 'Amtrak Virginia Ridership | Newport News',
+  'corridors/norfolk.html': 'Amtrak Virginia Ridership | Norfolk',
+  'corridors/richmond.html': 'Amtrak Virginia Ridership | Richmond',
+  'corridors/roanoke.html': 'Amtrak Virginia Ridership | Roanoke',
+  'corridors/hampton-roads-bus.html': 'Amtrak Virginia Ridership | Hampton Roads Express Bus',
+  'corridors/richmond-bus.html': 'Amtrak Virginia Ridership | Richmond Express Bus',
+  'sources.html': 'Amtrak Virginia Ridership | Sources',
+  'support.html': 'Amtrak Virginia Ridership | Support Page',
+};
+
+describe('build', () => {
+  let outDir: string;
+  let files: string[];
+  const read = (file: string): Promise<string> => readFile(join(outDir, file), 'utf8');
+
+  before(async () => {
+    outDir = await mkdtemp(join(tmpdir(), 'amtk-va-ridership-'));
+    files = await build({ basePath: 'amtk-va-ridership', outDir });
+  });
+
+  after(() => rm(outDir, { recursive: true, force: true }));
+
+  test('normalizes the base path', () => {
+    assert.equal(normalizeBase(''), '/');
+    assert.equal(normalizeBase('/'), '/');
+    assert.equal(normalizeBase('x'), '/x/');
+    assert.equal(normalizeBase('/x/'), '/x/');
+  });
+
+  test('writes every page, the assets and a 404 page', () => {
+    for (const file of [...Object.keys(titles), '404.html', 'app.js', 'app.css', 'images/favicon.png']) {
+      assert.ok(files.includes(file), file);
+    }
+  });
+
+  test('uses the page titles from the old routes', async () => {
+    for (const [file, title] of Object.entries(titles)) {
+      assert.ok((await read(file)).includes(`<title>${title}</title>`), file);
+    }
+  });
+
+  test('marks the current page in the navigation and opens Corridors only on corridor pages', async () => {
+    const norfolk = await read('corridors/norfolk.html');
+    assert.match(norfolk, /<a href="\/amtk-va-ridership\/corridors\/norfolk" aria-current="page">Norfolk<\/a>/);
+    assert.match(norfolk, /<details open><summary>Corridors<\/summary>/);
+    const home = await read('index.html');
+    assert.match(home, /<a href="\/amtk-va-ridership\/" aria-current="page">Overall<\/a>/);
+    assert.match(home, /<details><summary>Corridors<\/summary>/);
+  });
+
+  test('lists the same navigation on every page', async () => {
+    const labels = [
+      'Overall',
+      'Newport News',
+      'Norfolk',
+      'Richmond',
+      'Roanoke',
+      'Hampton Roads Express Bus',
+      'Richmond Express Bus',
+      'Sources',
+      'Support',
+    ];
+    const html = await read('support.html');
+    const found = [...html.matchAll(/<li><a href="[^"]+"[^>]*>([^<]+)<\/a><\/li>/g)].map((m) => m[1]);
+    assert.deepEqual(found, labels);
+  });
+
+  test('has charts for rail corridors and only ridership for bus corridors', async () => {
+    const count = (html: string): number => html.split('<figure class="chart">').length - 1;
+    assert.equal(count(await read('index.html')), 2);
+    assert.equal(count(await read('corridors/roanoke.html')), 2);
+    const bus = await read('corridors/richmond-bus.html');
+    assert.equal(count(bus), 1);
+    assert.doesNotMatch(bus, /2025<\/li>/);
+  });
+
+  test('links assets and the 404 home link under the base path', async () => {
+    const page = await read('404.html');
+    assert.ok(page.includes('href="/amtk-va-ridership/app.css?v='));
+    assert.ok(page.includes('src="/amtk-va-ridership/app.js?v='));
+    assert.ok(page.includes('<a class="button" href="/amtk-va-ridership/">Take me home</a>'));
+  });
+});
