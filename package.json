@@ -17,6 +17,7 @@
     "build:gh": "BASE_PATH=/amtk-va-ridership/ node src/build/build.ts",
     "start": "node src/build/serve.ts",
     "start:dev": "node --watch-path=src src/build/serve.ts --dev",
+    "pretest": "node -e \"fs.mkdirSync('coverage', { recursive: true })\"",
     "test": "node --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \"test/**/*.test.ts\"",
     "test:coverage": "npm test",
     "test:watch": "node --test --watch \"test/**/*.test.ts\"",
