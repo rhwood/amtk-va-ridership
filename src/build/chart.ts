@@ -142,7 +142,9 @@ export function renderChart({
   startYear = 2019,
   showChanges = false,
 }: ChartOptions): string {
-  const years = getYears(source, startYear).slice(-MONTHLY_YEARS);
+  const years = getYears(source, startYear)
+    .filter((year) => getMonthlyData(source, year, seriesFn).length > 0)
+    .slice(-MONTHLY_YEARS);
   const ticks = getRange(
     source.filter((row) => years.includes(row.Year)),
     seriesFn,
@@ -238,12 +240,10 @@ export type AnnualKind = 'total' | 'average';
 export interface AnnualPoint {
   year: number;
   value: number;
-  /** Months with data in this year. */
-  months: number[];
-  /** True when the year has fewer than 12 months of data. */
-  partial: boolean;
   /** Months with a value, which are the months compared with the previous year. */
-  compared: number[];
+  months: number[];
+  /** True when the year has fewer than 12 months with a value. */
+  partial: boolean;
   /**
    * Change from the same months of the previous year: percent for totals, percentage points for
    * averages. Undefined for the first year or when the previous year has nothing to compare.
@@ -275,10 +275,8 @@ export function getAnnual(source: Row[], startYear: number, seriesFn: SeriesFn, 
     if (value === undefined) {
       continue;
     }
-    const yearRows = source.filter((row) => row.Year === year);
-    const yearMonths = yearRows.map((row) => row.Month);
-    const compared = yearRows.filter((row) => seriesFn(row) !== undefined).map((row) => row.Month);
-    const previous = combine(valuesIn(year - 1, compared), kind);
+    const yearMonths = source.filter((row) => row.Year === year && seriesFn(row) !== undefined).map((row) => row.Month);
+    const previous = combine(valuesIn(year - 1, yearMonths), kind);
     let change: number | undefined;
     if (previous !== undefined && year - 1 >= startYear) {
       if (kind === 'average') {
@@ -287,7 +285,7 @@ export function getAnnual(source: Row[], startYear: number, seriesFn: SeriesFn, 
         change = ((value - previous) / previous) * 100;
       }
     }
-    result.push({ year, value, months: yearMonths, partial: yearMonths.length < 12, compared, change });
+    result.push({ year, value, months: yearMonths, partial: yearMonths.length < 12, change });
   }
   return result;
 }
@@ -326,7 +324,8 @@ export interface AnnualChartOptions {
 
 /**
  * Render a line chart of yearly totals or averages; each point's tooltip gives the change from
- * the year before. A year still in progress gets a hollow point and a dashed segment.
+ * the year before. A year without all 12 months is labelled with the months it covers, and when
+ * it is the latest year (still in progress) it gets a hollow point and a dashed segment.
  */
 export function renderAnnualChart({
   title,
@@ -355,7 +354,7 @@ export function renderAnnualChart({
   const compareText = (item: AnnualPoint): string =>
     item.change === undefined
       ? ''
-      : `${formatChange(item.change, kind)} vs ${item.compared.length < 12 ? `${monthList(item.compared)} ` : ''}${item.year - 1}`;
+      : `${formatChange(item.change, kind)} vs ${item.partial ? `${monthList(item.months)} ` : ''}${item.year - 1}`;
 
   const grid = ticks
     .map((t) => {
@@ -384,9 +383,9 @@ export function renderAnnualChart({
     .map((item, i) => {
       const x = xPos(i);
       const y = yPos(item.value);
-      const label = item.partial ? `${item.year} (${monthSpan(item.months)})` : `${item.year}`;
+      const label = item.partial ? `${item.year} (${monthList(item.months)})` : `${item.year}`;
       return (
-        `<circle${item.partial ? ' class="partial"' : ''} cx="${x}" cy="${y}" r="4" data-l="${label}" ` +
+        `<circle${i >= lastFull ? ' class="partial"' : ''} cx="${x}" cy="${y}" r="4" data-l="${label}" ` +
         `data-v="${formatAnnual(item.value)}" data-d="${compareText(item)}"/>`
       );
     })
@@ -398,7 +397,7 @@ export function renderAnnualChart({
       return (
         `<text class="tick" x="${x}" y="${baseline + 24}" text-anchor="middle">${item.year}</text>` +
         (item.partial
-          ? `<text class="tick" x="${x}" y="${baseline + 46}" text-anchor="middle">${monthSpan(item.months)}</text>`
+          ? `<text class="tick" x="${x}" y="${baseline + 46}" text-anchor="middle">${monthList(item.months)}</text>`
           : '')
       );
     })
@@ -407,7 +406,7 @@ export function renderAnnualChart({
   const rows = items
     .map(
       (item) =>
-        `<tr><th scope="row">${item.year}${item.partial ? ` (${monthSpan(item.months)})` : ''}</th>` +
+        `<tr><th scope="row">${item.year}${item.partial ? ` (${monthList(item.months)})` : ''}</th>` +
         `<td>${formatAnnual(item.value)}</td><td>${compareText(item)}</td></tr>`,
     )
     .join('');

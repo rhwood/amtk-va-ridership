@@ -58,6 +58,12 @@ describe('data helpers (same behaviour as the old MultiYearChart.tsx)', () => {
     );
   });
 
+  test('years without any data are left out of the monthly chart', () => {
+    const html = renderChart({ title: 'T', source: rows, seriesFn: (r) => (r.Year < 2021 ? undefined : r.A) });
+    assert.doesNotMatch(html, /<\/span>2019<\/li>|<\/span>2020<\/li>/);
+    assert.match(html, /<\/span>2021<\/li>/);
+  });
+
   test('a gap breaks the monthly line', () => {
     const source: Row[] = [1, 2, 3, 4].map((m) => ({ Year: 2024, Month: m, A: m === 3 ? 0 : 100 * m }));
     const html = renderChart({ title: 'T', source, seriesFn: (r) => (r.A === 0 ? undefined : r.A), startYear: 2024 });
@@ -211,7 +217,7 @@ describe('getAnnual', () => {
       { Year: 2026, Month: 2, V: 0 },
     ];
     const [, current] = getAnnual([...rows2025, ...rows2026], 2025, noService, 'average');
-    assert.deepEqual(current.compared, [1]);
+    assert.deepEqual(current.months, [1]);
     assert.equal(current.change, -10);
     const html = renderAnnualChart({
       title: 'T',
@@ -221,7 +227,7 @@ describe('getAnnual', () => {
       base: 10,
       isPercentage: true,
     });
-    assert.match(html, /data-l="2026 \(Jan–Feb\)" data-v="80.00%" data-d="−10.0 pts vs Jan 2025"/);
+    assert.match(html, /data-l="2026 \(Jan\)" data-v="80.00%" data-d="−10.0 pts vs Jan 2025"/);
   });
 
   test('does not compare with years before startYear or a zero total', () => {
@@ -282,6 +288,18 @@ describe('renderAnnualChart', () => {
     });
     assert.match(otp, /data-l="2024" data-v="50.00%"/);
     assert.match(otp, /data-d="\+5.0 pts vs Jan–Oct 2024"/);
+  });
+
+  test("labels a route's first year by its months but marks only the latest year as in progress", () => {
+    const rows: Row[] = [
+      ...Array.from({ length: 8 }, (_e, i) => ({ Year: 2024, Month: i + 5, V: 10 })),
+      ...Array.from({ length: 12 }, (_e, i) => ({ Year: 2025, Month: i + 1, V: 10 })),
+      ...Array.from({ length: 3 }, (_e, i) => ({ Year: 2026, Month: i + 1, V: 10 })),
+    ];
+    const chart = renderAnnualChart({ title: 'T', source: rows, seriesFn: (r) => r.V, kind: 'total', base: 10 });
+    assert.match(chart, /<circle cx="[\d.]+" cy="[\d.]+" r="4" data-l="2024 \(May–Dec\)"/);
+    assert.match(chart, /<circle class="partial" [^>]*data-l="2026 \(Jan–Mar\)"/);
+    assert.equal(chart.split('class="partial"').length - 1, 2); // the dashed segment and the 2026 point
   });
 
   test('handles no data', () => {

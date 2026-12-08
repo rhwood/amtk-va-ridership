@@ -108,6 +108,19 @@ describe('build', () => {
     assert.equal(value, expected.toFixed(2));
   });
 
+  test('shows no ridership before a route starts but keeps suspensions (issue #877)', async () => {
+    const bus = await read('corridors/richmond-bus.html');
+    assert.doesNotMatch(bus, /data-l="(Jan|Feb) 2026"/);
+    const points = [...bus.matchAll(/<circle [^>]*data-l="([A-Z][a-z]{2} 2026)"/g)].map((m) => m[1]);
+    assert.equal(points[0], 'Mar 2026');
+    assert.match(bus, /<tr><th scope="row">Jan<\/th><td><\/td><\/tr>/);
+    assert.match(bus, /<th scope="row">2026 \(Mar–Oct\)<\/th>/);
+    assert.match(bus, /data-l="Mar 2026" data-v="[\d,]+" data-d=""/);
+
+    const richmond = await read('corridors/richmond.html');
+    assert.match(richmond, /data-l="Feb 2026" data-v="0"/);
+  });
+
   test('gives each year the same colour in every monthly chart (issue #181)', async () => {
     const colours = new Map<string, string>();
     for (const file of Object.keys(titles)) {

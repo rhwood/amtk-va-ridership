@@ -29,9 +29,30 @@ export const isGroup = (entry: NavEntry): entry is NavGroup => 'pages' in entry;
 const byMonth = `<h3>By month (last ${MONTHLY_YEARS} years)</h3>`;
 const byYear = `<h3>By year</h3>`;
 
-const ridership = (data: SiteData, name: string, seriesFn: SeriesFn, startYear = 2019): string => {
+/**
+ * Riders summed over `columns`, leaving out each column's months before its first month with
+ * riders: routes are listed as 0 before they start (issue #877). Later zeros, such as a
+ * suspension, are kept. Undefined when none of the columns has started yet.
+ */
+export function ridershipSeries(data: SiteData, columns: string[]): SeriesFn {
+  const monthIndex = (row: Row): number => row.Year * 12 + row.Month;
+  const starts = columns.map((column) => {
+    const first = data.ridership
+      .filter((row) => row[column] > 0)
+      .reduce((min, row) => Math.min(min, monthIndex(row)), Infinity);
+    return { column, first };
+  });
+  return (row) => {
+    const started = starts.filter(({ first }) => monthIndex(row) >= first);
+    return started.length === 0 ? undefined : started.reduce((sum, { column }) => sum + row[column], 0);
+  };
+}
+
+const ridership = (data: SiteData, name: string, columns: string[]): string => {
   const title = `${name} ridership`;
   const source = data.ridership;
+  const seriesFn = ridershipSeries(data, columns);
+  const startYear = 2019;
   return (
     `<h2>Ridership</h2>` +
     byMonth +
@@ -86,11 +107,7 @@ const overall: Page = {
     `<h1>Overall</h1>` +
     `<p>The Virginia Passenger Rail Authority (VPRA) sponsors eight Amtrak trains on four corridors. ` +
     `This site visualizes the ridership data for those trains as provided monthly by the VPRA.</p>` +
-    ridership(
-      data,
-      'Overall',
-      (row) => row.NewportNews + row.Norfolk + row.Richmond + row.Roanoke + row.HamptonRoadsBus + row.RichmondBus,
-    ) +
+    ridership(data, 'Overall', [...RAIL_CORRIDORS, 'HamptonRoadsBus', 'RichmondBus']) +
     otp(data, 'Overall', RAIL_CORRIDORS),
 };
 
@@ -100,7 +117,7 @@ const newportNews: Page = {
   title: 'Amtrak Virginia Ridership | Newport News',
   body: (data) =>
     `<h1>Newport News Corridor</h1>` +
-    ridership(data, 'Newport News', (row) => row.NewportNews) +
+    ridership(data, 'Newport News', ['NewportNews']) +
     otp(data, 'Newport News', ['NewportNews']) +
     notes('A roundtrip cancelled due to the pandemic was resumed in July 2022.'),
 };
@@ -111,7 +128,7 @@ const norfolk: Page = {
   title: 'Amtrak Virginia Ridership | Norfolk',
   body: (data) =>
     `<h1>Norfolk Corridor</h1>` +
-    ridership(data, 'Norfolk', (row) => row.Norfolk) +
+    ridership(data, 'Norfolk', ['Norfolk']) +
     otp(data, 'Norfolk', ['Norfolk']) +
     notes(
       'A second roundtrip was added in March 2019.',
@@ -129,7 +146,7 @@ const richmond: Page = {
     `<p>The Richmond corridor consists of Northeast Regional services terminating at Richmond Main Street station. ` +
     `The entirety of the Richmond corridor is shared with the Newport News corridor, and all of the Richmond ` +
     `corridor except the Richmond Main Street station is shared with the Norfolk corridor.</p>` +
-    ridership(data, 'Richmond', (row) => row.Richmond) +
+    ridership(data, 'Richmond', ['Richmond']) +
     otp(data, 'Richmond', ['Richmond']) +
     notes(
       'Service only on this corridor was suspended from April 2020 to September 2021 due to the pandemic.',
@@ -144,7 +161,7 @@ const roanoke: Page = {
   title: 'Amtrak Virginia Ridership | Roanoke',
   body: (data) =>
     `<h1>Roanoke Corridor</h1>` +
-    ridership(data, 'Roanoke', (row) => row.Roanoke) +
+    ridership(data, 'Roanoke', ['Roanoke']) +
     otp(data, 'Roanoke', ['Roanoke']) +
     notes('A second roundtrip was added in July 2022.'),
 };
@@ -155,7 +172,7 @@ const hamptonRoadsBus: Page = {
   title: 'Amtrak Virginia Ridership | Hampton Roads Express Bus',
   body: (data) =>
     `<h1>Hampton Roads Express Bus Corridor</h1>` +
-    ridership(data, 'Hampton Roads Express Bus', (row) => row.HamptonRoadsBus, 2026) +
+    ridership(data, 'Hampton Roads Express Bus', ['HamptonRoadsBus']) +
     notes(
       'Supplemental bus service for Hampton Roads started in January 2026.',
       'On Time Performance is not provided for Express Bus routes.',
@@ -168,7 +185,7 @@ const richmondBus: Page = {
   title: 'Amtrak Virginia Ridership | Richmond Express Bus',
   body: (data) =>
     `<h1>Richmond Express Bus Corridor</h1>` +
-    ridership(data, 'Richmond Express Bus', (row) => row.RichmondBus, 2026) +
+    ridership(data, 'Richmond Express Bus', ['RichmondBus']) +
     notes(
       'Supplemental bus service for Richmond started in March 2026.',
       'On Time Performance is not provided for Express Bus routes.',
