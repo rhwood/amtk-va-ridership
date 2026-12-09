@@ -225,7 +225,7 @@ const support: Page = {
     `<p>This site is not affiliated with Amtrak or the Virginia Passenger Rail Authority.</p>` +
     `<p>This site was built as much to learn and practice the underlying techniques as to provide a visualization ` +
     `for publicly provided data available elsewhere. Please report any issues on GitHub.</p>` +
-    `<p>Made by ✋ with ❤️ and ☕️ in Herndon, Virginia.</p>` +
+    `<p>Made by 🤖 prompted by ✋ with ❤️ and ☕️ in Herndon, Virginia.</p>` +
     links(
       [['https://github.com/rhwood/amtk-va-ridership/issues', 'GitHub Issues']],
       [
