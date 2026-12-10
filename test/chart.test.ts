@@ -3,6 +3,7 @@ import { describe, test } from 'node:test';
 import {
   MONTHLY_YEARS,
   colorSlot,
+  escapeHtml,
   formatChange,
   formatTick,
   formatValue,
@@ -360,4 +361,43 @@ describe('chart accessibility', () => {
     assert.match(monthly, /<text class="end-label" [^>]*>2026<\/text>/);
     assert.equal(monthly.split('class="end-label"').length, 2);
   });
+});
+
+describe('charts without a range of values', () => {
+  const a = (row: Row): number => row.A;
+
+  test('renderChart draws axes but no line or end label with no data', () => {
+    const html = renderChart({ title: 'Empty', source: [], seriesFn: a });
+    assert.match(html, /<line class="axis"/);
+    assert.doesNotMatch(html, /<circle|<path|class="end-label"|NaN/);
+  });
+
+  test('renderChart draws a flat line at the bottom when every value is the same multiple of base', () => {
+    const source: Row[] = [1, 2].map((Month) => ({ Year: 2024, Month, A: 2000 }));
+    const html = renderChart({ title: 'Flat', source, seriesFn: a });
+    assert.deepEqual(
+      [...html.matchAll(/<circle [^>]*cy="([^"]+)"/g)].map((m) => m[1]),
+      ['264', '264'],
+    );
+    assert.doesNotMatch(html, /NaN|Infinity/);
+  });
+
+  test('renderAnnualChart runs the axis from 0 to base with no data', () => {
+    const html = renderAnnualChart({ title: 'Empty', source: [], seriesFn: a, kind: 'total', base: 100 });
+    const ticks = [...html.matchAll(/text-anchor="end"[^>]*>([^<]+)</g)].map((m) => m[1]);
+    assert.deepEqual(ticks, ['0', '25', '50', '75', '100']);
+    assert.doesNotMatch(html, /<circle|NaN/);
+  });
+
+  test('renderAnnualChart keeps a range when the only value is a multiple of base', () => {
+    const source: Row[] = [{ Year: 2024, Month: 1, A: 2000 }];
+    const html = renderAnnualChart({ title: 'Flat', source, seriesFn: a, kind: 'total' });
+    const ticks = [...html.matchAll(/text-anchor="end"[^>]*>([^<]+)</g)].map((m) => m[1]);
+    assert.deepEqual(ticks, ['2,000', '2,250', '2,500', '2,750', '3,000']);
+    assert.doesNotMatch(html, /NaN|Infinity/);
+  });
+});
+
+test('escapeHtml escapes every special character and leaves the rest', () => {
+  assert.equal(escapeHtml(`<a href="x">'R&D'</a>`), '&lt;a href=&quot;x&quot;&gt;&#39;R&amp;D&#39;&lt;/a&gt;');
 });

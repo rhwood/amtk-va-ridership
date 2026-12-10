@@ -120,7 +120,7 @@ for (const plot of document.querySelectorAll<HTMLElement>('.plot')) {
     const label = document.createElement('span');
     label.textContent = point.el.dataset.l ?? '';
     const value = document.createElement('b');
-    value.textContent = point.el.dataset.v ?? '';
+    value.textContent = point.el.getAttribute('data-v');
     tip.append(label, value);
     for (const line of (point.el.dataset.d ?? '').split('\n').filter(Boolean)) {
       const change = document.createElement('small');

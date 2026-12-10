@@ -72,8 +72,15 @@ export const formatValue = (y: number, isPercentage: boolean): string =>
 export const formatTick = (t: number, isPercentage: boolean): string =>
   t.toLocaleString('en-US') + (isPercentage ? '%' : '');
 
-export const escapeHtml = (text: string): string =>
-  text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
+const htmlEntities: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+};
+
+export const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, (c) => htmlEntities[c]);
 
 export interface ChartOptions {
   /** Short description used for the SVG label and table caption, e.g. "Norfolk ridership". */
@@ -358,7 +365,7 @@ export function renderAnnualChart({
   const top = values.length > 0 ? Math.ceil(Math.max(...values) / base) * base : base;
   const hi = top > lo ? top : lo + base;
   const ticks = Array.from({ length: 5 }, (_e, i) => lo + ((hi - lo) / 4) * i);
-  const span = hi - lo || 1;
+  const span = hi - lo; // never 0: hi is above lo
   const yPos = (value: number): number => round(ANNUAL_MARGIN.top + (1 - (value - lo) / span) * plotH);
   const band = plotW / Math.max(items.length, 1);
   const xPos = (i: number): number => round(ANNUAL_MARGIN.left + band * (i + 0.5));
