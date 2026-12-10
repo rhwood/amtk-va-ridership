@@ -29,9 +29,15 @@ const headScript =
  * assistive technology because the button carries the label.
  */
 export function lucideIcon(name: string, size = 20): string {
-  const svg = readFileSync(fileURLToPath(import.meta.resolve(`lucide-static/icons/${name}.svg`)), 'utf8');
-  return svg
-    .replace(/<!--[\s\S]*?-->/g, '')
+  const file = readFileSync(fileURLToPath(import.meta.resolve(`lucide-static/icons/${name}.svg`)), 'utf8');
+  // Keep only the <svg> element, which drops the licence comment that precedes it.
+  const start = file.indexOf('<svg');
+  const end = file.lastIndexOf('</svg>');
+  if (start < 0 || end < start) {
+    throw new Error(`lucide-static icon ${name} has no <svg> element`);
+  }
+  return file
+    .slice(start, end + '</svg>'.length)
     .replace(/\s+/g, ' ')
     .replace(/> </g, '><')
     .replace(' xmlns="http://www.w3.org/2000/svg"', '')
