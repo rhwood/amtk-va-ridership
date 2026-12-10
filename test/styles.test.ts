@@ -15,19 +15,28 @@ const contrast = (a: string, b: string): number => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
+const readCss = (): Promise<string> => readFile(join(import.meta.dirname, '..', 'src', 'client', 'styles.css'), 'utf8');
+
 test('every chart colour has at least 3:1 contrast with the page in light and dark mode (WCAG 1.4.11)', async () => {
-  const css = await readFile(join(import.meta.dirname, '..', 'src', 'client', 'styles.css'), 'utf8');
-  const darkStart = css.indexOf('@media (prefers-color-scheme: dark)');
-  for (const block of [css.slice(0, darkStart), css.slice(darkStart)]) {
-    const value = (name: string): string => {
-      const match = new RegExp(`--${name}: (#[0-9a-f]{6});`).exec(block);
-      assert.ok(match, name);
-      return match[1];
-    };
-    const surface = value('surface');
-    for (const name of ['bar', ...Array.from({ length: 8 }, (_e, i) => `series-${i + 1}`)]) {
-      const ratio = contrast(value(name), surface);
-      assert.ok(ratio >= 3, `${name} ${value(name)} on ${surface} is ${ratio.toFixed(2)}:1`);
-    }
+  const css = await readCss();
+  const pair = (name: string): [string, string] => {
+    const match = new RegExp(`--${name}: light-dark\\((#[0-9a-f]{6}), (#[0-9a-f]{6})\\);`).exec(css);
+    assert.ok(match, name);
+    return [match[1], match[2]];
+  };
+  const surface = pair('surface');
+  for (const name of ['bar', ...Array.from({ length: 8 }, (_e, i) => `series-${i + 1}`)]) {
+    pair(name).forEach((colour, mode) => {
+      const ratio = contrast(colour, surface[mode]);
+      assert.ok(ratio >= 3, `${name} ${colour} on ${surface[mode]} is ${ratio.toFixed(2)}:1`);
+    });
   }
+});
+
+test('a saved theme overrides the system colour scheme', async () => {
+  const css = await readCss();
+  assert.match(css, /:root \{\n\s+color-scheme: light dark;/);
+  assert.match(css, /\[data-theme='light'\] \{\n\s+color-scheme: light;/);
+  assert.match(css, /\[data-theme='dark'\] \{\n\s+color-scheme: dark;/);
+  assert.doesNotMatch(css, /prefers-color-scheme/);
 });

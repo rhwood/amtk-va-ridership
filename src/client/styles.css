@@ -1,47 +1,33 @@
 :root {
   color-scheme: light dark;
-  --surface: #ffffff;
-  --surface-2: #f2f2f2;
-  --text: #0b0b0b;
-  --text-2: #5c5c5c;
-  --link: #1757ac;
-  --grid: #e7e7e7;
-  --axis: #c2c2c2;
-  --border: rgba(11, 11, 11, 0.12);
-  --masthead: #1b1d21;
+  --surface: light-dark(#ffffff, #191919);
+  --surface-2: light-dark(#f2f2f2, #242424);
+  --text: light-dark(#0b0b0b, #efefef);
+  --text-2: light-dark(#5c5c5c, #9c9c9c);
+  --link: light-dark(#1757ac, #6aabf1);
+  --grid: light-dark(#e7e7e7, #303030);
+  --axis: light-dark(#c2c2c2, #474747);
+  --border: light-dark(rgba(11, 11, 11, 0.12), rgba(255, 255, 255, 0.12));
+  --masthead: light-dark(#1b1d21, #0b0b0b);
   --nav-width: 260px;
-  --series-1: #257de0;
-  --series-2: #d35400;
-  --series-3: #00876c;
-  --series-4: #b57900;
-  --series-5: #d6457f;
-  --series-6: #008a17;
-  --series-7: #6a4ce2;
-  --series-8: #ec4647;
-  --bar: #6b7a89;
+  --series-1: light-dark(#257de0, #338ced);
+  --series-2: light-dark(#d35400, #e76624);
+  --series-3: light-dark(#00876c, #00a888);
+  --series-4: light-dark(#b57900, #d28e05);
+  --series-5: light-dark(#d6457f, #e24d8b);
+  --series-6: light-dark(#008a17, #0aac23);
+  --series-7: light-dark(#6a4ce2, #9887ef);
+  --series-8: light-dark(#ec4647, #eb6263);
+  --bar: light-dark(#6b7a89, #8d9cab);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --surface: #191919;
-    --surface-2: #242424;
-    --text: #efefef;
-    --text-2: #9c9c9c;
-    --link: #6aabf1;
-    --grid: #303030;
-    --axis: #474747;
-    --border: rgba(255, 255, 255, 0.12);
-    --masthead: #0b0b0b;
-    --series-1: #338ced;
-    --series-2: #e76624;
-    --series-3: #00a888;
-    --series-4: #d28e05;
-    --series-5: #e24d8b;
-    --series-6: #0aac23;
-    --series-7: #9887ef;
-    --series-8: #eb6263;
-    --bar: #8d9cab;
-  }
+/* Without data-theme the system setting applies; the switcher in the masthead can force either mode. */
+[data-theme='light'] {
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
 }
 
 /* One colour per year; see colorSlot() in src/build/chart.ts. */
@@ -186,6 +172,40 @@ h3 {
   font-size: 13px;
   font-weight: 300;
   letter-spacing: 0.33em;
+}
+
+/* Theme switcher: System / Light / Dark */
+.theme {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+  padding: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 6px;
+}
+
+.theme button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 32px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.theme button:hover,
+.theme button:focus-visible {
+  background: rgba(255, 255, 255, 0.12);
+  opacity: 1;
+}
+
+.theme button[aria-pressed='true'] {
+  background: rgba(255, 255, 255, 0.24);
+  opacity: 1;
 }
 
 /* Page and sidebar */

@@ -43,6 +43,45 @@ sidebar?.addEventListener('click', (event) => {
   }
 });
 
+// Theme switcher: no data-theme (and no saved value) means follow the system setting.
+type Theme = 'system' | 'light' | 'dark';
+const themeButtons = document.querySelectorAll<HTMLButtonElement>('[data-theme-choice]');
+const asTheme = (value: string | null | undefined): Theme => (value === 'light' || value === 'dark' ? value : 'system');
+
+function applyTheme(theme: Theme): void {
+  if (theme === 'system') {
+    delete html.dataset.theme;
+  } else {
+    html.dataset.theme = theme;
+  }
+  for (const button of themeButtons) {
+    button.setAttribute('aria-pressed', String(button.dataset.themeChoice === theme));
+  }
+}
+
+applyTheme(asTheme(html.dataset.theme));
+for (const button of themeButtons) {
+  button.addEventListener('click', () => {
+    const theme = asTheme(button.dataset.themeChoice);
+    applyTheme(theme);
+    try {
+      if (theme === 'system') {
+        localStorage.removeItem('theme');
+      } else {
+        localStorage.setItem('theme', theme);
+      }
+    } catch {
+      // Storage can be unavailable; the choice then lasts only for this page.
+    }
+  });
+}
+// Keep other open tabs in step with a change made in this one.
+addEventListener('storage', (event) => {
+  if (event.key === 'theme' || event.key === null) {
+    applyTheme(asTheme(event.newValue));
+  }
+});
+
 // Chart tooltips: show the value of the point nearest the pointer.
 const hiders: (() => void)[] = [];
 for (const plot of document.querySelectorAll<HTMLElement>('.plot')) {

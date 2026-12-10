@@ -150,4 +150,14 @@ describe('build', () => {
     assert.ok(page.includes('src="/amtk-va-ridership/app.js?v='));
     assert.ok(page.includes('<a class="button" href="/amtk-va-ridership/">Take me home</a>'));
   });
+
+  test('offers a system, light and dark theme switcher on every page and applies a saved theme before paint', async () => {
+    for (const file of [...Object.keys(titles), '404.html']) {
+      const html = await read(file);
+      assert.match(html, /<div class="theme" role="group" aria-label="Colour theme">/, file);
+      const choices = [...html.matchAll(/data-theme-choice="(\w+)" aria-pressed="false"/g)].map((m) => m[1]);
+      assert.deepEqual(choices, ['system', 'light', 'dark'], file);
+      assert.ok(html.indexOf("localStorage.getItem('theme')") < html.indexOf('</head>'), file);
+    }
+  });
 });
