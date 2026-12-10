@@ -92,7 +92,7 @@ for (const plot of document.querySelectorAll<HTMLElement>('.plot')) {
   }
   const view = svg.viewBox.baseVal;
   const xOnly = plot.dataset.nearest === 'x';
-  // Anchor each tooltip at the top centre of its point or bar.
+  // Anchor each tooltip at the top centre of its point.
   const points = [...svg.querySelectorAll<SVGGraphicsElement>('[data-v]')].map((el) => {
     const box = el.getBBox();
     return { el, x: box.x + box.width / 2, y: box.y };

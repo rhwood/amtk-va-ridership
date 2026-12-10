@@ -44,13 +44,14 @@ URLs get a content hash query string for cache busting. `serve.ts` mimics GitHub
 
 - **`pages.ts`** is where content lives: the `nav` tree (pages and groups) drives both routes and the sidebar, and
   `pages` is derived from it. Each corridor page composes `ridership()` / `otp()` sections and `notes()`. Adding a
-  page = define a `Page` and add it to `nav`; `test/build.test.ts` has a `titles` map of expected output files.
+  page = define a `Page` and add it to `nav`; in `test/build.test.ts`, also add it to the `titles` map of expected
+  output files and the `labels` list of expected sidebar entries.
 - **Series functions** (`SeriesFn: Row → number | undefined`) decide what is plotted; `undefined` means "no data
   this month". `ridershipSeries` drops a column's months before its first nonzero month (routes are listed as 0
   before they start, issue #877). `otpSeries` averages corridors and skips any corridor with zero riders that month,
   because suspended trains are reported as 0% OTP (issue #876). Preserve these rules when touching data handling.
 - **`chart.ts`** renders SVG, legend and an accessible data table. `renderChart` is the monthly multi-year line chart
-  (latest `MONTHLY_YEARS` = 7 years); `renderAnnualChart` is a bar chart of every year with year-over-year change,
+  (latest `MONTHLY_YEARS` = 7 years); `renderAnnualChart` is a line chart of every year with year-over-year change,
   where a partial (in-progress) year is compared against the same months of the prior year. Ridership is `'total'`,
   OTP is `'average'`.
 - **Year colours are global**: `colorSlot(year)` counts from `FIRST_COLOR_YEAR` (2019) modulo `COLOR_SLOTS` (8), so
@@ -63,7 +64,8 @@ URLs get a content hash query string for cache busting. `serve.ts` mimics GitHub
   system); the `layout.ts` head script applies it before paint.
 - **Client (`src/client/main.ts`)**: sidebar toggle, theme switcher and chart tooltips. Tooltips read
   `data-l`/`data-v`/`data-d` attributes emitted by `chart.ts` (`data-d` is newline-joined change lines) and pick the
-  nearest point via `nearest.ts` (`data-nearest="x"` for bar charts).
+  nearest point via `nearest.ts` (`data-nearest="x"`, used by annual charts, compares
+  horizontal distance only).
 - The narrow-screen breakpoint `(max-width: 767px)` is duplicated in `layout.ts` (`NARROW_QUERY`, also used by the
   pre-paint head script), `main.ts`, and `styles.css` — keep all three in sync.
 
