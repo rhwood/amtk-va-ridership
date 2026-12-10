@@ -14,6 +14,10 @@ describe('parseCsv', () => {
     assert.deepEqual(parseCsv('Year,Month,A\r\n\r\n2020,3,\r\n'), [{ Year: 2020, Month: 3, A: 0 }]);
   });
 
+  test('treats cells missing from the end of a row as 0', () => {
+    assert.deepEqual(parseCsv('Year,Month,A,B\n2020,3,5\n'), [{ Year: 2020, Month: 3, A: 5, B: 0 }]);
+  });
+
   test('returns no rows for an empty file', () => {
     assert.deepEqual(parseCsv(''), []);
   });
