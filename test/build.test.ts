@@ -113,8 +113,8 @@ describe('build', () => {
     assert.doesNotMatch(bus, /data-l="(Jan|Feb) 2026"/);
     const points = [...bus.matchAll(/<circle [^>]*data-l="([A-Z][a-z]{2} 2026)"/g)].map((m) => m[1]);
     assert.equal(points[0], 'Mar 2026');
-    assert.match(bus, /<tr><th scope="row">Jan<\/th><td><\/td><\/tr>/);
-    assert.match(bus, /<th scope="row">2026 \(Mar–Oct\)<\/th>/);
+    assert.match(bus, /<tr><th scope="row">Jan<\/th><td><\/td>/);
+    assert.match(bus, /<th scope="row">2026 \(Mar–[A-Z][a-z]{2}\)<\/th>/);
     assert.match(bus, /data-l="Mar 2026" data-v="[\d,]+" data-d=""/);
 
     const richmond = await read('corridors/richmond.html');

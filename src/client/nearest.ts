@@ -5,7 +5,7 @@ export interface XY {
 
 /**
  * Index of the point closest to (x, y), or -1 when there are no points. With `xOnly`, only the
- * horizontal distance counts (for bar charts, where any height over a bar should select it).
+ * horizontal distance counts (for annual charts, where any height above or below a point should select it).
  */
 export function nearest(points: readonly XY[], x: number, y: number, xOnly = false): number {
   let best = -1;
